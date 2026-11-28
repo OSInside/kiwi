@@ -1,5 +1,5 @@
 import os
-from unittest.mock import patch, call, Mock
+from unittest.mock import patch, call
 from pytest import raises
 
 from kiwi.boxbuild.defaults import BoxBuildDefaults
@@ -12,84 +12,42 @@ from kiwi.exceptions import (
 
 
 class TestBoxBuildDefaults:
-    @patch('pathlib.Path.home')
-    @patch('os.path.exists')
-    def test_get_box_config_file(self, mock_os_path_exists, mock_Path_home):
-        mock_os_path_exists.return_value = False
-        mock_Path_home.return_value.joinpath.return_value.exists.return_value = (
-            False
-        )
+    @patch('os.path.exists', lambda f: True)
+    def test_get_box_config_file(self):
+        # config files on the system are not looked up, only the
+        # config file coming with kiwi is the default
         assert BoxBuildDefaults.get_box_config_file() == Defaults.project_file(
-            'config/kiwi_boxed_plugin.yml'
+            'config/kiwi_boxconfig.yml'
         )
 
     @patch('os.path.exists', lambda f: True)
-    @patch.dict(os.environ, KIWI_BOXED_PLUGIN_CFG='aarchderwelt.conf')
-    def test_get_box_config_file_env(self):
-        assert BoxBuildDefaults.get_box_config_file() == 'aarchderwelt.conf'
-
-    @patch.dict(os.environ, {}, clear=True)
-    @patch('os.path.abspath', lambda f: '/highway/to/hell.conf')
-    @patch('os.path.exists', lambda f: True)
-    def test_get_box_config_file_currdir(self):
-        assert BoxBuildDefaults.get_box_config_file() == '/highway/to/hell.conf'
-
-    @patch.dict(os.environ, {}, clear=True)
-    @patch('pathlib.Path.home')
-    @patch('os.path.exists')
-    def test_get_box_config_file_local_kiwi(
-        self, mock_os_path_exists, mock_Path_home
-    ):
-        mock_os_path_exists.return_value = False
-        config_path_home = Mock()
-        config_path_home.exists.return_value = True
-        config_path_home.as_posix.return_value = (
-            '/home/zoidberg/.config/kiwi/kiwi_boxed_plugin.yml'
-        )
-        mock_Path_home.return_value.joinpath.return_value = config_path_home
-        assert (
-            BoxBuildDefaults.get_box_config_file()
-            == '/home/zoidberg/.config/kiwi/kiwi_boxed_plugin.yml'
-        )
-        mock_Path_home.return_value.joinpath.assert_called_once_with(
-            '.config/kiwi/kiwi_boxed_plugin.yml'
-        )
-
-    @patch.dict(os.environ, {}, clear=True)
-    @patch('pathlib.Path.home')
-    @patch('os.path.exists', lambda f: f == '/etc/kiwi_boxed_plugin.yml')
-    def test_get_box_config_file_etc(self, mock_Path_home):
-        mock_Path_home.return_value.joinpath.return_value.exists.return_value = (
-            False
-        )
-        assert (
-            BoxBuildDefaults.get_box_config_file()
-            == '/etc/kiwi_boxed_plugin.yml'
-        )
-
-    @patch.dict(os.environ, {}, clear=True)
-    @patch('pathlib.Path.home')
-    @patch('os.path.exists')
-    def test_get_box_keyring_file(self, mock_os_path_exists, mock_Path_home):
-        mock_os_path_exists.return_value = False
-        mock_Path_home.return_value.joinpath.return_value.exists.return_value = (
-            False
-        )
-        # the keyring coming with kiwi
+    def test_get_box_keyring_file(self):
+        # keyring files on the system are not looked up, only the
+        # keyring coming with kiwi is the default
         keyring = BoxBuildDefaults.get_box_keyring_file()
-        assert keyring == Defaults.project_file('config/kiwi_boxed_plugin.gpg')
+        assert keyring == Defaults.project_file('config/kiwi_boxconfig.gpg')
         assert os.path.isabs(keyring)
-        mock_Path_home.return_value.joinpath.assert_called_once_with(
-            '.config/kiwi/kiwi_boxed_plugin.gpg'
-        )
 
-    @patch('os.path.exists', lambda f: True)
-    @patch.dict(os.environ, KIWI_BOXED_PLUGIN_KEYRING='custom.gpg')
-    def test_get_box_keyring_file_env(self):
-        # the keyring is reported with its absolute path
-        assert BoxBuildDefaults.get_box_keyring_file() == os.path.abspath(
-            'custom.gpg'
+    def test_get_box_keyring_file_for_config_file(self):
+        # the keyring of a config file has its name with .gpg suffix
+        assert (
+            BoxBuildDefaults.get_box_keyring_file('/work/my_boxes.yml')
+            == '/work/my_boxes.gpg'
         )
+        assert (
+            BoxBuildDefaults.get_box_keyring_file('/work/my.boxes.yaml')
+            == '/work/my.boxes.gpg'
+        )
+        assert (
+            BoxBuildDefaults.get_box_keyring_file('/work/boxes')
+            == '/work/boxes.gpg'
+        )
+        # and is reported with its absolute path
+        with patch('os.path.abspath', lambda f: os.path.join('/cwd', f)):
+            assert (
+                BoxBuildDefaults.get_box_keyring_file('my_boxes.yml')
+                == '/cwd/my_boxes.gpg'
+            )
 
     @patch('os.path.isdir')
     def test_get_local_box_cache_dir(self, mock_os_path_isdir):

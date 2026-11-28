@@ -154,21 +154,33 @@ Using a custom boxes configuration
 ----------------------------------
 
 The available boxes and their download locations are defined in the
-boxes configuration file :file:`kiwi_boxed_plugin.yml`, see
+boxes configuration file :file:`kiwi_boxconfig.yml`, see
 :ref:`kiwi_system_boxbuild`. By default, the boxes configuration
 provided with {kiwi} in the runtime container is used. With
-`--boxbuild-config FILE`, the given host file is used instead. It is
+`--box-config FILE`, the given host file is used instead. It is
 shared read-only with the runtime container as
-:file:`/etc/kiwi_boxed_plugin.yml`, for building as well as for
-listing the boxes:
+:file:`/etc/kiwi_boxconfig.yml`, for building as well as for
+listing the boxes. Its keyring, the file of the same name with the
+`.gpg` suffix, for example :file:`my_boxes.gpg`, is shared along with
+it as :file:`/etc/kiwi_boxconfig.gpg`, if it exists:
 
 .. code:: bash
 
-   $ kiwi-boxbuild --boxbuild-config my_boxes.yml --list-boxes
+   $ kiwi-boxbuild --box-config my_boxes.yml --list-boxes
 
-   $ kiwi-boxbuild --boxbuild-config my_boxes.yml --box mybox kiwi \
+   $ kiwi-boxbuild --box-config my_boxes.yml --box mybox kiwi \
          --description kiwi-descriptions/suse/x86_64/suse-leap-16.0 \
          --target-dir /tmp/myimage
+
+The `signing_key` files of the boxes, see
+:ref:`db_kiwi_system_boxbuild_verification`, are host paths as well.
+A leading `~` is the home directory and a relative path is relative to
+the current directory. For a build, `kiwi-boxbuild` copies the boxes
+configuration along with its keyring and signing keys to a temporary
+directory, in which the `signing_key` settings refer to the location of
+the keys in the runtime, and uses this copy instead. If a signing key
+does not exist, the build fails before it is started. The temporary
+directory is deleted when the build is done.
 
 Configuring the runtime container
 ---------------------------------
@@ -308,7 +320,7 @@ Windows 11:
 
 Paths on Windows drives only
   The image description, the target directory, a shared path and a
-  boxes configuration file given with `--boxbuild-config` must be
+  boxes configuration file given with `--box-config` must be
   located on a Windows drive, as only these are mounted in WSL2.
   Network shares cannot be used.
 

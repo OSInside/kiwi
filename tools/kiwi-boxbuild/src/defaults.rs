@@ -50,12 +50,9 @@ pub const WSL_INSTALL_DIR_NAME: &str =
 pub const WSL_MOUNT_ROOT: &str =
     "/mnt";
 
-// Location of kiwi in the runtime and the environment variable
-// kiwi reads a custom boxes configuration file from
+// Location of kiwi in the runtime
 pub const KIWI_PATH: &str =
     "/usr/bin/kiwi-ng";
-pub const KIWI_BOXES_CONFIG_ENV: &str =
-    "KIWI_BOXED_PLUGIN_CFG";
 
 // Container which provides kiwi and the requirements of the
 // kiwi-ng system boxbuild command, see the runtime_container
@@ -66,7 +63,12 @@ pub const RUNTIME_CONTAINER: &str =
 // Locations of the build in the runtime container. The image
 // description and the target directory are mounted from the host.
 // The boxes are stored on the host and mounted to the location
-// kiwi stores them at in the runtime container
+// kiwi stores them at in the runtime container. A custom boxes
+// configuration is mounted to KIWI_BOXES_CONFIG_FILE and passed
+// to kiwi by the --box-config option. Its keyring, the file of the
+// same name with the .gpg suffix, is mounted to where kiwi expects
+// the keyring of KIWI_BOXES_CONFIG_FILE. The signing keys of its
+// boxes are mounted to KIWI_BOXES_SIGNING_KEYS_DIR
 pub const KIWI_DESCRIPTION_DIR: &str =
     "/description";
 pub const KIWI_TARGET_DIR: &str =
@@ -74,7 +76,19 @@ pub const KIWI_TARGET_DIR: &str =
 pub const KIWI_BOXES_DIR: &str =
     "/root/.kiwi_boxes";
 pub const KIWI_BOXES_CONFIG_FILE: &str =
-    "/etc/kiwi_boxed_plugin.yml";
+    "/etc/kiwi_boxconfig.yml";
+pub const KIWI_BOXES_KEYRING_FILE: &str =
+    "/etc/kiwi_boxconfig.gpg";
+pub const KIWI_BOXES_SIGNING_KEYS_DIR: &str =
+    "/etc/kiwi_boxconfig.signing_keys";
+
+// Names in the directory a custom boxes configuration is staged
+// in along with the signing keys of its boxes for the runtime,
+// see boxes_config::stage
+pub const KIWI_BOXES_CONFIG_NAME: &str =
+    "kiwi_boxconfig.yml";
+pub const KIWI_BOXES_SIGNING_KEYS_NAME: &str =
+    "signing_keys";
 
 // Location of the boxes on the host, the same as used by
 // kiwi-ng system boxbuild: $KIWI_BOXED_CACHE_DIR if set to an

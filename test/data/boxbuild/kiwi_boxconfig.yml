@@ -58,5 +58,6 @@ box:
         boxchecksums:
           - Universal-Box.aarch64-1.1.2-Kernel-BuildBox.tar.xz.sha256
           - Universal-Box.aarch64-1.1.2-System-BuildBox.qcow2.sha256
+        signing_key: /etc/kiwi/universal_box.gpg
         container: some
         use_initrd: true

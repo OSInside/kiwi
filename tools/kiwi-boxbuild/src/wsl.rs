@@ -297,22 +297,15 @@ fn install_call(image_file: &Path, install_dir: &Path) -> Command {
     call
 }
 
-fn exec(env: &[(&str, String)]) -> Command {
+fn exec() -> Command {
     /*!
     Provide the call which runs a command in the distribution as
-    root, without a shell in between. Environment variables are
-    set with env, wsl.exe does not pass them along
+    root, without a shell in between
     !*/
     let mut call = wsl();
     call.arg("--distribution").arg(defaults::WSL_DISTRIBUTION)
         .arg("--user").arg("root")
         .arg("--exec");
-    if ! env.is_empty() {
-        call.arg("/usr/bin/env");
-        for (variable, value) in env {
-            call.arg(format!("{variable}={value}"));
-        }
-    }
     call
 }
 
@@ -321,17 +314,21 @@ pub fn kvm_available() -> bool {
     Check if KVM is available in the distribution, which requires
     nested virtualization in WSL2
     !*/
-    let mut call = exec(&[]);
+    let mut call = exec();
     call.arg("/usr/bin/test").arg("-c").arg("/dev/kvm");
     debug!("{call:?}");
     matches!(call.status(), Ok(status) if status.success())
 }
 
-fn boxes_config_env(boxes_config: Option<&Path>) -> Option<Vec<(&'static str, String)>> {
+fn boxes_config_args(boxes_config: Option<&Path>) -> Option<Vec<String>> {
+    /*!
+    Provide the kiwi-ng system boxbuild option which selects the
+    given boxes configuration file by its location in WSL2
+    !*/
     match boxes_config {
-        Some(boxes_config) => Some(vec![(
-            defaults::KIWI_BOXES_CONFIG_ENV, wsl_path(boxes_config)?
-        )]),
+        Some(boxes_config) => Some(vec![
+            "--box-config".to_string(), wsl_path(boxes_config)?
+        ]),
         None => Some(Vec::new())
     }
 }
@@ -339,10 +336,12 @@ fn boxes_config_env(boxes_config: Option<&Path>) -> Option<Vec<(&'static str, St
 pub fn list_boxes_call(
     boxes_config: Option<&Path>, global: &GlobalOptions
 ) -> Option<Command> {
-    let mut call = exec(&boxes_config_env(boxes_config)?);
+    let boxes_config = boxes_config_args(boxes_config)?;
+    let mut call = exec();
     call.arg(defaults::KIWI_PATH)
         .args(global_args(global))
         .arg("system").arg("boxbuild")
+        .args(boxes_config)
         .arg("--list-boxes");
     Some(call)
 }
@@ -363,10 +362,12 @@ pub fn boxbuild_call(
         Some(shared_path) => Some(PathBuf::from(wsl_path(shared_path)?)),
         None => None
     };
-    let mut call = exec(&boxes_config_env(boxes_config)?);
+    let boxes_config = boxes_config_args(boxes_config)?;
+    let mut call = exec();
     call.arg(defaults::KIWI_PATH)
         .args(global_args(global))
         .arg("system").arg("boxbuild")
+        .args(boxes_config)
         .args(boxbuild_args(boxbuild, shared_path.as_deref()))
         .arg("kiwi")
         .arg("--description").arg(description)
@@ -527,16 +528,24 @@ mod tests {
             "--target-dir", "/mnt/c/work/result", "--signing-key", "key"
         ]));
 
-        // a custom boxes configuration is passed by environment
+        // a custom boxes configuration is passed by option
         let call = boxbuild_call(
             Path::new(r"C:\desc"), Path::new(r"C:\result"),
             Some(Path::new(r"C:\boxes.yml")), None, &global, &boxbuild, &[]
         ).unwrap();
         assert!(call_args(&call).starts_with(&strings(&[
             "--distribution", "kiwi-boxbuild", "--user", "root", "--exec",
-            "/usr/bin/env", "KIWI_BOXED_PLUGIN_CFG=/mnt/c/boxes.yml",
-            "/usr/bin/kiwi-ng"
+            "/usr/bin/kiwi-ng", "--profile", "Virtual",
+            "system", "boxbuild", "--box-config", "/mnt/c/boxes.yml",
+            "--box", "leap"
         ])));
+
+        // a boxes configuration which is not accessible from WSL2
+        assert!(boxbuild_call(
+            Path::new(r"C:\desc"), Path::new(r"C:\result"),
+            Some(Path::new(r"\\server\share\boxes.yml")), None,
+            &global, &boxbuild, &[]
+        ).is_none());
 
         // paths which are not accessible from WSL2
         assert!(boxbuild_call(
@@ -552,6 +561,14 @@ mod tests {
         assert_eq!(call_args(&call), strings(&[
             "--distribution", "kiwi-boxbuild", "--user", "root", "--exec",
             "/usr/bin/kiwi-ng", "--debug", "system", "boxbuild", "--list-boxes"
+        ]));
+        let call = list_boxes_call(
+            Some(Path::new(r"C:\boxes.yml")), &global
+        ).unwrap();
+        assert_eq!(call_args(&call), strings(&[
+            "--distribution", "kiwi-boxbuild", "--user", "root", "--exec",
+            "/usr/bin/kiwi-ng", "--debug", "system", "boxbuild",
+            "--box-config", "/mnt/c/boxes.yml", "--list-boxes"
         ]));
     }
 }

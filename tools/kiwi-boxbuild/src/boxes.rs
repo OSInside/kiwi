@@ -69,10 +69,16 @@ pub fn is_log_line(line: &str) -> bool {
     /*!
     Check if the given output line is a kiwi log message
 
-    A log message is written as '[ LEVEL   ]: TIME | MESSAGE',
-    optionally enclosed in terminal color sequences
+    A log message is written as 'HH:MM:SS SYMBOL MESSAGE', and by
+    kiwi versions before the log groups as '[ LEVEL   ]: TIME |
+    MESSAGE', optionally enclosed in terminal color sequences.
+    kiwi does not wrap its log messages, the yaml document of the
+    boxes is a list and none of its lines starts with a time
     !*/
     let line = strip_color(line);
+    if starts_with_time(line) {
+        return true
+    }
     let Some(rest) = line.strip_prefix('[') else {
         return false
     };
@@ -80,6 +86,18 @@ pub fn is_log_line(line: &str) -> bool {
         Some((level, _)) => LOG_LEVELS.contains(&level.trim()),
         None => false
     }
+}
+
+fn starts_with_time(line: &str) -> bool {
+    /*!
+    Check if the given line starts with a time stamp as 'HH:MM:SS '
+    !*/
+    let bytes = line.as_bytes();
+    bytes.len() > 8
+        && bytes[..8].iter().enumerate().all(|(index, byte)| {
+            if index % 3 == 2 { *byte == b':' } else { byte.is_ascii_digit() }
+        })
+        && bytes[8] == b' '
 }
 
 fn strip_color(line: &str) -> &str {
@@ -193,7 +211,7 @@ mod tests {
     // Output of kiwi-ng system boxbuild --list-boxes, shortened
     // to the settings of two boxes
     const LIST_BOXES_OUTPUT: &str = "\
-[ INFO    ]: 10:26:55 | Reading boxes config file: /etc/kiwi_boxed_plugin.yml
+[ INFO    ]: 10:26:55 | Reading boxes config file: /etc/kiwi_boxconfig.yml
 - arch:
   - boxfiles:
     - TumbleWeed-Box.x86_64-Kernel.tar.xz
@@ -272,6 +290,30 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_box_list_log_groups() {
+        // log messages of kiwi versions with log groups, with the
+        // unicode and the ascii symbols, colored and in debug mode
+        let output = LIST_BOXES_OUTPUT.replacen(
+            "[ INFO    ]: 10:26:55 | Reading boxes config file:",
+            "\x1b[2m00:28:11 \x1b[0m\u{b7} Using runtime config\n\
+            00:28:11 \u{26a0} Some warning\n\
+            00:28:11 * Some message\n\
+            00:28:11 \u{2022} Reading boxes config file:",
+            1
+        );
+        assert_eq!(
+            parse_box_list(&output).unwrap(),
+            parse_box_list(LIST_BOXES_OUTPUT).unwrap()
+        );
+        assert_eq!(
+            parse_box_list(
+                "00:28:11 \u{2022} Reading boxes config file: x\n\n"
+            ).unwrap(),
+            vec![]
+        );
+    }
+
+    #[test]
     fn test_parse_box_list_without_boxes() {
         // no boxes are printed as empty document
         assert_eq!(parse_box_list("").unwrap(), vec![]);
@@ -303,14 +345,23 @@ mod tests {
             "[ WARNING ]: 10:26:55 | message",
             "[ ERROR   ]: 10:26:55 | message",
             "\x1b[1;30m[ DEBUG   ]: 10:26:55 | message\x1b[0m",
+            "00:28:11 \u{2022} Reading boxes config file: x",
+            "23:59:59 \u{2718} message",
+            "\x1b[2m00:28:11 \x1b[0m\u{b7} message",
         ] {
             assert!(is_log_line(line), "{line:?}");
         }
         for line in [
             "- arch:",
             "  name: leap",
+            "  mem_mb: 8096M",
+            "    - 00:28:11 not at the start of the line",
             "[ NOTE ]: not a kiwi log level",
             "[INFO",
+            "00:28:11",
+            "00:28 message",
+            "0a:28:11 message",
+            "00-28-11 message",
             "",
         ] {
             assert!(! is_log_line(line), "{line:?}");

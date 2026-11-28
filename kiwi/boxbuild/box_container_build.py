@@ -39,14 +39,17 @@ class BoxContainerBuild:
     Implements an interface to run a kiwi build box using
     the podman container engine
 
-    :param str boxname: name of the box from kiwi_boxed_plugin.yml
+    :param str boxname: name of the box from kiwi_boxconfig.yml
     :param str arch: arch name for box
+    :param str config_file: path to the boxes config file
     """
 
-    def __init__(self, boxname: str, arch: str = '') -> None:
+    def __init__(
+        self, boxname: str, arch: str = '', config_file: str = ''
+    ) -> None:
         self.kiwi_cache = f'/{Defaults.get_shared_cache_location()}'
         self.arch = arch or platform.machine()
-        self.box = BoxDownload(boxname, arch)
+        self.box = BoxDownload(boxname, arch, config_file)
         self.kiwi_exit: Optional[int] = None
 
     def run(

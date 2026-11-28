@@ -73,6 +73,11 @@ schema = {
                                 'required': True,
                                 'nullable': False,
                             },
+                            'signing_key': {
+                                'type': 'string',
+                                'required': False,
+                                'empty': False,
+                            },
                             'container': {
                                 'type': 'string',
                                 'required': True,

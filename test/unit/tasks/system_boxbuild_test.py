@@ -94,7 +94,36 @@ class TestSystemBoxbuildTask:
         self.task.command_args['boxbuild'] = True
         self.task.command_args['--list-boxes'] = True
         self.task.process()
+        mock_BoxesConfig.assert_called_once_with('')
         plugin.dump_config.assert_called_once_with()
+
+    @patch('kiwi.tasks.system_boxbuild.BoxesConfig')
+    def test_process_system_boxbuild_list_boxes_custom_config(
+        self, mock_BoxesConfig
+    ):
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--list-boxes'] = True
+        self.task.command_args['--box-config'] = 'my_boxes.yml'
+        self.task.process()
+        mock_BoxesConfig.assert_called_once_with('my_boxes.yml')
+
+    @patch('kiwi.tasks.system_boxbuild.BoxBuild')
+    @patch('kiwi.tasks.system_boxbuild.BoxContainerBuild')
+    def test_process_system_boxbuild_custom_config(
+        self, mock_BoxContainerBuild, mock_BoxBuild
+    ):
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--box'] = 'universal'
+        self.task.command_args['--box-config'] = 'my_boxes.yml'
+        self.task.process()
+        assert mock_BoxBuild.call_args.kwargs['config_file'] == 'my_boxes.yml'
+        self.task.command_args['--container'] = True
+        self.task.process()
+        mock_BoxContainerBuild.assert_called_once_with(
+            boxname='universal', arch='', config_file='my_boxes.yml'
+        )
 
     @patch('kiwi.tasks.system_boxbuild.BoxContainerBuild')
     def test_process_system_boxbuild_container(self, mock_BoxContainerBuild):
@@ -106,7 +135,7 @@ class TestSystemBoxbuildTask:
         mock_BoxContainerBuild.return_value = box_containerbuild
         self.task.process()
         mock_BoxContainerBuild.assert_called_once_with(
-            boxname='universal', arch=''
+            boxname='universal', arch='', config_file=''
         )
         box_containerbuild.run.assert_called_once_with(
             [
@@ -152,6 +181,7 @@ class TestSystemBoxbuildTask:
             ssh_key='id_rsa',
             ssh_port='10022',
             accel=True,
+            config_file='',
         )
         box_build.run.assert_called_once_with(
             [
@@ -207,6 +237,7 @@ class TestSystemBoxbuildTask:
             ssh_key='id_rsa',
             ssh_port='22',
             accel=True,
+            config_file='',
         )
         box_build.run.assert_called_once_with(
             [
@@ -275,6 +306,7 @@ class TestSystemBoxbuildTask:
             ssh_key='id_rsa',
             ssh_port='22',
             accel=True,
+            config_file='',
         )
 
     @patch('kiwi.tasks.system_boxbuild.BoxBuild')
@@ -298,6 +330,7 @@ class TestSystemBoxbuildTask:
             ssh_key='id_rsa',
             ssh_port='22',
             accel=True,
+            config_file='',
         )
 
     @patch('kiwi.tasks.system_boxbuild.BoxBuild')
@@ -321,6 +354,7 @@ class TestSystemBoxbuildTask:
             ssh_key='id_rsa',
             ssh_port='22',
             accel=True,
+            config_file='',
         )
         self.task.command_args['--9p-sharing'] = False
         self.task.command_args['--virtiofs-sharing'] = True
@@ -338,6 +372,7 @@ class TestSystemBoxbuildTask:
             ssh_key='id_rsa',
             ssh_port='22',
             accel=True,
+            config_file='',
         )
         self.task.command_args['--9p-sharing'] = False
         self.task.command_args['--virtiofs-sharing'] = False
@@ -356,6 +391,7 @@ class TestSystemBoxbuildTask:
             ssh_key='id_rsa',
             ssh_port='22',
             accel=True,
+            config_file='',
         )
 
     @patch('kiwi.tasks.system_boxbuild.BoxBuild')

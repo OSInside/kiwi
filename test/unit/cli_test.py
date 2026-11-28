@@ -344,6 +344,8 @@ class TestCli:
                 'boxbuild',
                 '--box',
                 'universal',
+                '--box-config',
+                'my_boxes.yml',
                 '--shared-path',
                 '/var/tmp/shared',
                 '--no-accel',
@@ -362,6 +364,7 @@ class TestCli:
             assert cli.get_command() == 'boxbuild'
             command_args = cli.get_command_args()
             assert command_args['--box'] == 'universal'
+            assert command_args['--box-config'] == 'my_boxes.yml'
             assert command_args['--shared-path'] == '/var/tmp/shared'
             assert command_args['--no-accel'] is True
             assert command_args['--9p-sharing'] is True

@@ -50,72 +50,38 @@ class BoxBuildDefaults:
     @staticmethod
     def get_box_config_file() -> str:
         """
-        Config file name: `kiwi_boxed_plugin.yml`
-        Locations are searched in this order:
-            1. ENV variable: $KIWI_BOXED_PLUGIN_CFG
-               full path to file, name is freely selectable
-            2. $PWD/kiwi_boxed_plugin.yml
-            3. $HOME/.config/kiwi/kiwi_boxed_plugin.yml
-            4. /etc/kiwi_boxed_plugin.yml
-            5. Resource (default config, coming with kiwi)
+        Default config file: `kiwi_boxconfig.yml`, the resource
+        coming with kiwi. A custom config file is selected by the
+        --box-config option of the boxbuild command
         """
-        return BoxBuildDefaults._get_box_resource_file(
-            'kiwi_boxed_plugin.yml', 'KIWI_BOXED_PLUGIN_CFG'
-        )
+        return Defaults.project_file('config/kiwi_boxconfig.yml')
 
     @staticmethod
-    def get_box_keyring_file() -> str:
+    def get_box_keyring_file(config_file: str = '') -> str:
         """
-        Keyring file name: `kiwi_boxed_plugin.gpg`
+        Keyring file belonging to the given boxes config file
 
         The keyring holds the trusted public keys, the signatures
-        of the box checksum files are verified with. The keyring
-        coming with kiwi holds the signing key of the open build
-        service project Virtualization:Appliances, which builds
-        the boxes of the default config. Boxes signed with other
-        keys require a custom keyring. Locations are searched in
-        the same order as for the config file:
-            1. ENV variable: $KIWI_BOXED_PLUGIN_KEYRING
-               full path to file, name is freely selectable
-            2. $PWD/kiwi_boxed_plugin.gpg
-            3. $HOME/.config/kiwi/kiwi_boxed_plugin.gpg
-            4. /etc/kiwi_boxed_plugin.gpg
-            5. Resource (default keyring, coming with kiwi)
+        of the box checksum files are verified with. It has the
+        name of the config file with the suffix replaced by .gpg,
+        e.g my_boxes.gpg for my_boxes.yml. Without a config file,
+        it is the keyring coming with kiwi: `kiwi_boxconfig.gpg`,
+        which holds the signing key of the open build service
+        project Virtualization:Appliances, which builds the boxes
+        of the default config
+
+        :param str config_file: path to the boxes config file
+
+        :return: absolute path, such that the keyring used for the
+            signature verification is clearly identified in the log
+
+        :rtype: str
         """
-        # an absolute path, such that the keyring used for the
-        # signature verification is clearly identified in the log
-        return os.path.abspath(
-            BoxBuildDefaults._get_box_resource_file(
-                'kiwi_boxed_plugin.gpg', 'KIWI_BOXED_PLUGIN_KEYRING'
-            )
-        )
-
-    @staticmethod
-    def _get_box_resource_file(name: str, env_name: str) -> str:
-        # 1.
-        path_env: str = os.environ.get(env_name) or ''
-        if path_env and os.path.exists(path_env):
-            return path_env
-
-        # 2.
-        path_pwd = os.path.abspath(name)
-        if os.path.exists(path_pwd):
-            return path_pwd
-
-        # 3.
-        path_home: pathlib.Path = pathlib.Path.home().joinpath(
-            f'.config/kiwi/{name}'
-        )
-        if path_home.exists():
-            return path_home.as_posix()
-
-        # 4.
-        path_system = f'/etc/{name}'
-        if os.path.exists(path_system):
-            return path_system
-
-        # 5.
-        return Defaults.project_file(f'config/{name}')
+        if config_file:
+            keyring = os.path.splitext(config_file)[0] + '.gpg'
+        else:
+            keyring = Defaults.project_file('config/kiwi_boxconfig.gpg')
+        return os.path.abspath(keyring)
 
     @staticmethod
     def get_local_box_cache_dir() -> str:

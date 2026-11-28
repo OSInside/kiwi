@@ -1204,6 +1204,13 @@ class Cli:
             Optional[bool],
             typer.Option('--list-boxes', help='show available build boxes.'),
         ] = False,
+        box_config: Annotated[
+            Optional[Path],
+            typer.Option(
+                help='<file> Boxes configuration file to use instead '
+                'of the one provided by kiwi.'
+            ),
+        ] = None,
         box_memory: Annotated[
             Optional[str],
             typer.Option(
@@ -1399,6 +1406,7 @@ class Cli:
         Cli.subcommand_args['boxbuild'] = {
             '--box': box,
             '--list-boxes': list_boxes,
+            '--box-config': Cli._as_path_name(box_config),
             '--box-memory': box_memory,
             '--box-console': box_console,
             '--box-smp-cpus': f'{box_smp_cpus}',

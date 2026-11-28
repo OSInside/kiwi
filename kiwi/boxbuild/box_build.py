@@ -48,7 +48,7 @@ class BoxBuild:
     Implements an interface to run a kiwi build box using
     the KVM virtualization platform
 
-    :param str boxname: name of the box from kiwi_boxed_plugin.yml
+    :param str boxname: name of the box from kiwi_boxconfig.yml
     :param str ram: amount of main memory to use for the box
     :param str console: console name for the box kernel
     :param str smp: number of CPUs to use in the SMP setup for the box
@@ -59,6 +59,7 @@ class BoxBuild:
     :param str ssh_key: name of the ssh key to authorize for sshfs sharing
     :param str ssh_port: host port number to use to forward the guest's SSH port
     :param bool accel: use KVM hardware acceleration True|False
+    :param str config_file: path to the boxes config file
     """
 
     def __init__(
@@ -74,6 +75,7 @@ class BoxBuild:
         ssh_key: str = 'id_rsa',
         ssh_port: str = '',
         accel: bool = True,
+        config_file: str = '',
     ) -> None:
         self.ram = ram
         self.console = console
@@ -81,7 +83,7 @@ class BoxBuild:
         self.cpu = cpu
         self.machine = machine
         self.arch = arch or platform.machine()
-        self.box = BoxDownload(boxname, arch)
+        self.box = BoxDownload(boxname, arch, config_file)
         self.sharing_backend = sharing_backend
         self.ssh_key = ssh_key
         self.ssh_port = ssh_port

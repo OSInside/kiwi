@@ -24,15 +24,21 @@ use env_logger::Env;
 use std::process::exit;
 
 pub mod boxes;
+pub mod boxes_config;
 pub mod build;
 pub mod cli;
 pub mod config;
 pub mod defaults;
+pub mod help;
 pub mod wsl;
 
 fn main() {
     let args = cli::translate_separator(std::env::args_os().collect());
-    let cli = cli::Cli::parse_from(args);
+    // help and usage errors are shown in the layout of kiwi-ng
+    let cli = match cli::Cli::try_parse_from(&args) {
+        Ok(cli) => cli,
+        Err(error) => help::exit_on_parse_error(error, cli::Cli::command(), &args)
+    };
     setup_logger(cli.global.debug);
 
     let settings = match config::get_runtime_settings(cli.config.as_deref()) {
@@ -48,10 +54,10 @@ fn main() {
         &settings.container, settings.wsl_image.as_deref()
     );
 
-    let boxbuild_config = cli.boxbuild_config.as_deref();
+    let box_config = cli.box_config.as_deref();
     if cli.boxbuild.list_boxes {
         exit(
-            build::list_boxes(&cli.global, boxbuild_config, &runtime)
+            build::list_boxes(&cli.global, box_config, &runtime)
         )
     }
     match &cli.command {
@@ -59,17 +65,18 @@ fn main() {
             exit(
                 build::build_image(
                     &cli.global, &cli.boxbuild, build_options,
-                    boxbuild_config, &runtime
+                    box_config, &runtime
                 )
             )
         },
         None => {
-            cli::Cli::command().error(
+            let error = cli::Cli::command().error(
                 ErrorKind::MissingSubcommand,
                 "The kiwi subcommand with the options of the kiwi build \
                 command is required, e.g:\n\n  kiwi-boxbuild --box NAME kiwi \
                 --description DIR --target-dir DIR"
-            ).exit()
+            );
+            help::exit_with_error(&error, cli::Cli::command())
         }
     }
 }

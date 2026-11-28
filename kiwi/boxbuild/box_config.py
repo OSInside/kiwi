@@ -15,6 +15,7 @@
 # You should have received a copy of the GNU General Public License
 # along with kiwi.  If not, see <http://www.gnu.org/licenses/>
 #
+import os
 import platform
 from typing import List, Dict
 
@@ -28,14 +29,17 @@ class BoxConfig:
     """
     **Implements reading of box configuration:**
 
-    :param str boxname: name of the box from kiwi_boxed_plugin.yml
+    :param str boxname: name of the box from kiwi_boxconfig.yml
     :param str arch: arch name for box
+    :param str config_file: path to the boxes config file
     """
 
-    def __init__(self, boxname: str, arch: str = '') -> None:
+    def __init__(
+        self, boxname: str, arch: str = '', config_file: str = ''
+    ) -> None:
         self.arch = arch or platform.machine()
 
-        boxes_config = BoxesConfig()
+        boxes_config = BoxesConfig(config_file)
 
         self.box_config = self._get_box_config(
             boxes_config.get_config(), boxname
@@ -81,6 +85,18 @@ class BoxConfig:
 
     def get_box_checksum_files(self) -> List[str]:
         return list(self.box_arch_config.get('boxchecksums') or [])
+
+    def get_box_signing_key(self) -> str:
+        """
+        Optional key file to verify the signatures of the box
+        checksum files with, instead of the box keyring. The
+        absolute path is returned, such that the key is clearly
+        identified in the log
+        """
+        signing_key = self.box_arch_config.get('signing_key') or ''
+        if signing_key:
+            signing_key = os.path.abspath(os.path.expanduser(signing_key))
+        return signing_key
 
     def use_initrd(self) -> bool:
         return bool(self.box_arch_config.get('use_initrd'))

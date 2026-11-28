@@ -42,6 +42,13 @@ class TestBoxBuild:
     def setup_method(self, cls, mock_BoxDownload):
         self.setup()
 
+    @patch('kiwi.boxbuild.box_build.BoxDownload')
+    def test_custom_config_file(self, mock_BoxDownload):
+        BoxBuild(boxname='suse', arch='x86_64', config_file='my_boxes.yml')
+        mock_BoxDownload.assert_called_once_with(
+            'suse', 'x86_64', 'my_boxes.yml'
+        )
+
     @fixture(autouse=True)
     def inject_fixtures(self, caplog):
         self._caplog = caplog

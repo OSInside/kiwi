@@ -12,7 +12,7 @@ _kiwi_boxbuild_boxes="fedora leap staging tumbleweed ubuntu universal"
 
 # kiwi-boxbuild options before the kiwi subcommand
 _kiwi_boxbuild_value_options="
-    --profile --type --kiwi-file --config --boxbuild-config
+    --profile --type --kiwi-file --config --box-config
     --box --box-memory --box-console --box-smp-cpus --kiwi-version
     --kiwi-git --shared-path --machine --cpu
 "
@@ -116,7 +116,7 @@ _kiwi_boxbuild() {
             _kiwi_boxbuild_reply -d -- "${cur}"
             return 0
             ;;
-        --config|--boxbuild-config|--kiwi-file)
+        --config|--box-config|--kiwi-file)
             _kiwi_boxbuild_reply -f -- "${cur}"
             return 0
             ;;

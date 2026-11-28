@@ -48,9 +48,7 @@ class TestKiwiBoxbuildCompletion:
         )
 
     def test_boxes(self):
-        with open(
-            Defaults.project_file('config/kiwi_boxed_plugin.yml')
-        ) as config:
+        with open(Defaults.project_file('config/kiwi_boxconfig.yml')) as config:
             boxes = yaml.safe_load(config)['box']
         assert self._get_list('_kiwi_boxbuild_boxes') == sorted(
             box['name'] for box in boxes
