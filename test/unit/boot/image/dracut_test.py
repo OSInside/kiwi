@@ -1,7 +1,9 @@
 import logging
+import os
 from unittest.mock import patch, call, Mock
 from pytest import fixture
 from collections import namedtuple
+from contextlib import ExitStack
 
 from kiwi.defaults import Defaults
 from kiwi.boot.image.dracut import BootImageDracut
@@ -9,12 +11,21 @@ from kiwi.xml_state import XMLState
 from kiwi.boot.image.base import boot_names_type
 from ...test_helper import load_description
 
+real_isdir = os.path.isdir
+
+
+def isdir_on_host_with_journal(path):
+    # only the host journal is faked, pathlib.Path.is_dir() calls
+    # os.path.isdir() since Python 3.14 and must see the real paths
+    return path == '/run/systemd/journal' or real_isdir(path)
+
 
 class TestBootImageKiwi:
     @fixture(autouse=True)
     def inject_fixtures(self, caplog):
         self._caplog = caplog
 
+    @patch('kiwi.boot.image.dracut.JOURNAL_DIR', '/does/not/exist/journal')
     @patch('kiwi.boot.image.dracut.MountManager')
     @patch('kiwi.boot.image.dracut.Command.run')
     @patch('kiwi.boot.image.dracut.Kernel')
@@ -52,9 +63,9 @@ class TestBootImageKiwi:
         mock_MountManager.assert_called_once_with(
             device='/dev', mountpoint='system-directory/dev'
         )
-        device_mount = mock_MountManager.return_value.__enter__.return_value
+        device_mount = mock_MountManager.return_value
         device_mount.bind_mount.assert_called_once_with()
-        mock_MountManager.return_value.__exit__.assert_called_once()
+        device_mount.__exit__.assert_called_once()
         assert mock_cmd.call_args_list == [
             call(
                 [
@@ -190,6 +201,7 @@ class TestBootImageKiwi:
         self.boot_image.include_file('foo')
         assert self.boot_image.included_files == ['--install', 'foo']
 
+    @patch('kiwi.boot.image.dracut.JOURNAL_DIR', '/does/not/exist/journal')
     @patch('kiwi.boot.image.dracut.Kernel')
     @patch('kiwi.boot.image.dracut.Command.run')
     @patch('kiwi.boot.image.base.BootImageBase.is_prepared')
@@ -283,6 +295,7 @@ class TestBootImageKiwi:
             'system-directory/system-directory/etc/foo'
         )
 
+    @patch('kiwi.boot.image.dracut.JOURNAL_DIR', '/does/not/exist/journal')
     @patch('kiwi.boot.image.dracut.Kernel')
     @patch('kiwi.boot.image.dracut.Command.run')
     @patch('kiwi.boot.image.base.BootImageBase.is_prepared')
@@ -411,6 +424,97 @@ class TestBootImageKiwi:
             call(['mv', 'system-directory/foo', 'some-target-dir']),
             call(['chmod', '644', 'some-target-dir/foo']),
         ]
+
+    @patch('kiwi.boot.image.dracut.MountManager')
+    @patch('os.path.isdir', isdir_on_host_with_journal)
+    def test_share_journal(self, mock_MountManager, tmp_path):
+        # the image has /run but not /run/systemd, with the times of
+        # the package that provides it
+        (tmp_path / 'run').mkdir()
+        package_times = (1000000000123456789, 1000000000987654321)
+        os.utime(tmp_path / 'run', ns=package_times)
+        self.boot_image.boot_root_directory = str(tmp_path)
+        journal_mountpoint = tmp_path / 'run/systemd/journal'
+
+        def create_mountpoint(device, mountpoint):
+            # MountManager creates the mount point directory
+            journal_mountpoint.mkdir(parents=True)
+            return mock_MountManager.return_value
+
+        mock_MountManager.side_effect = create_mountpoint
+        journal_mount = mock_MountManager.return_value
+        with ExitStack() as stack:
+            self.boot_image._share_journal(stack)
+            mock_MountManager.assert_called_once_with(
+                device='/run/systemd/journal',
+                mountpoint=f'{tmp_path}/run/systemd/journal',
+            )
+            journal_mount.bind_mount.assert_called_once_with()
+            assert journal_mountpoint.is_dir()
+            assert not journal_mount.__exit__.called
+        # the journal is unmounted, then the directories created for
+        # its mount point are deleted, the ones of the image are kept
+        journal_mount.__exit__.assert_called_once()
+        assert not (tmp_path / 'run/systemd').exists()
+        assert (tmp_path / 'run').is_dir()
+        # the times of /run are restored, the image root stays the
+        # same for reproducible builds
+        run_stat = os.stat(tmp_path / 'run')
+        assert (run_stat.st_atime_ns, run_stat.st_mtime_ns) == package_times
+
+    @patch('kiwi.boot.image.dracut.MountManager')
+    @patch('os.path.isdir', isdir_on_host_with_journal)
+    def test_share_journal_existing_mountpoint(
+        self, mock_MountManager, tmp_path
+    ):
+        # a mount point which exists in the image is kept
+        journal_mountpoint = tmp_path / 'run/systemd/journal'
+        journal_mountpoint.mkdir(parents=True)
+        os.utime(journal_mountpoint, ns=(1, 2))
+        self.boot_image.boot_root_directory = str(tmp_path)
+        with ExitStack() as stack:
+            self.boot_image._share_journal(stack)
+        mock_MountManager.return_value.__exit__.assert_called_once()
+        assert journal_mountpoint.is_dir()
+        assert os.stat(journal_mountpoint).st_mtime_ns == 2
+
+    @patch('kiwi.boot.image.dracut.MountManager')
+    @patch('os.path.isdir', lambda path: False)
+    def test_share_journal_without_journal(self, mock_MountManager):
+        # a host without systemd journal
+        with ExitStack() as stack:
+            self.boot_image._share_journal(stack)
+        assert not mock_MountManager.called
+
+    def test_delete_mount_dirs(self, tmp_path):
+        parent = tmp_path / 'parent'
+        parent.mkdir()
+        os.utime(parent, ns=(10, 20))
+        parent_stat = os.stat(parent)
+        (parent / 'a/b').mkdir(parents=True)
+        BootImageDracut._delete_mount_dirs(
+            [str(parent / 'a/b'), str(parent / 'a')],
+            str(parent),
+            parent_stat,
+        )
+        assert not (parent / 'a').exists()
+        assert os.stat(parent).st_mtime_ns == 20
+        assert os.stat(parent).st_atime_ns == 10
+
+    def test_delete_mount_dirs_busy(self, tmp_path):
+        parent_stat = os.stat(tmp_path)
+        (tmp_path / 'busy').mkdir()
+        (tmp_path / 'busy/file').touch()
+        with self._caplog.at_level(logging.WARNING):
+            with patch('os.utime') as mock_utime:
+                BootImageDracut._delete_mount_dirs(
+                    [str(tmp_path / 'busy')], str(tmp_path), parent_stat
+                )
+        # a directory which is not empty, e.g still mounted, is kept
+        # and the times of its parent are left as they are
+        assert (tmp_path / 'busy/file').exists()
+        assert f'Failed to delete {tmp_path}/busy' in self._caplog.text
+        assert not mock_utime.called
 
     def test_has_initrd_support(self):
         assert self.boot_image.has_initrd_support() is True
