@@ -444,3 +444,22 @@ class TestBootLoaderTemplateGrub2:
             assert config.count(f'{entry_title} (default)"') == 1
             assert config.count('/linux-default') == 1
             assert config.count('/initrd-default') == 1
+
+    def test_theme_fonts(self):
+        # the fonts of a theme are loaded from the theme directory, the
+        # fonts known from the template defined themes only if no font
+        # was loaded that way, e.g without wildcard support of grub
+        iso_theme = self.grub2.header_theme_iso.replace('$$', '$')
+        assert (
+            'for theme_font in ($root)/boot/${boot_directory_name}'
+            '/themes/${theme}/*.pf2; do'
+        ) in iso_theme
+        disk_theme = self.grub2.header_theme.replace('$$', '$')
+        assert (
+            'for theme_font in ($root)${bootpath}/${boot_directory_name}'
+            '/themes/${theme}/*.pf2; do'
+        ) in disk_theme
+        for theme in (iso_theme, disk_theme):
+            fonts_loaded = theme.index('set theme_fonts_loaded=true')
+            fallback = theme.index('if [ -z "${theme_fonts_loaded}" ];then')
+            assert fonts_loaded < fallback < theme.index('${ascii_font} ];then')
