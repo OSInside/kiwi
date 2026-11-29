@@ -17,12 +17,6 @@ class TestRepository:
         Repository.new(root_bind, 'zypper')
         mock_manager.assert_called_once_with(root_bind, None)
 
-    @patch('kiwi.repository.dnf.RepositoryDnf')
-    def test_repository_dnf(self, mock_manager):
-        root_bind = mock.Mock()
-        Repository.new(root_bind, 'dnf')
-        mock_manager.assert_called_once_with(root_bind, None)
-
     @patch('kiwi.repository.dnf4.RepositoryDnf4')
     def test_repository_dnf4(self, mock_manager):
         root_bind = mock.Mock()

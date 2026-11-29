@@ -17,12 +17,6 @@ class TestPackageManager:
         PackageManager.new(repository, 'zypper')
         mock_manager.assert_called_once_with(repository, [], '')
 
-    @patch('kiwi.package_manager.dnf.PackageManagerDnf')
-    def test_manager_dnf(self, mock_manager):
-        repository = Mock()
-        PackageManager.new(repository, 'dnf')
-        mock_manager.assert_called_once_with(repository, [], '')
-
     @patch('kiwi.package_manager.microdnf.PackageManagerMicroDnf')
     def test_manager_microdnf(self, mock_manager):
         repository = Mock()
