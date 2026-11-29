@@ -71,6 +71,9 @@ class TestPackageManagerBase:
         assert self.manager.get_progress_event('anything') is None
         assert self.manager.progress_phases == []
 
+    def test_split_output_line(self):
+        assert self.manager.split_output_line('a [1/2] b') == ['a [1/2] b']
+
     def test_database_consistent(self):
         with raises(DeprecationWarning):
             self.manager.database_consistent()

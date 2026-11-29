@@ -35,7 +35,8 @@ from kiwi.exceptions import KiwiRequestError
 # dnf5 output lines read for the progress information
 DNF5_TRANSACTION = re.compile(
     r'^\[\s*(\d+)/(\d+)\]\s+'
-    r'(Installing|Upgrading|Downgrading|Reinstalling|Removing|Replacing)'
+    r'(Installing|Upgrading|Downgrading|Reinstalling|Removing|Erasing'
+    r'|Replacing)'
     r'\s+(\S+)'
 )
 DNF5_TRANSACTION_STEP = re.compile(
@@ -43,6 +44,15 @@ DNF5_TRANSACTION_STEP = re.compile(
 )
 DNF5_DOWNLOAD = re.compile(r'^\[\s*(\d+)/(\d+)\]\s+(\S+)\s+\d+%')
 DNF5_SCRIPT = re.compile(r'^>>> Running (\S+) scriptlet: (\S+)')
+# boundary of the progress records of dnf5, which follow each other
+# without a line break in older dnf5 versions, e.g 5.1.4, if the output
+# is not a terminal. Records of packages and transaction steps start
+# with their position, e.g [ 12/148]. All progress records end with
+# the elapsed time, e.g 00m01s, a record which ends the output so far
+# is complete
+DNF5_RECORD_START = re.compile(
+    r'(?<=\S)(?=\[\s*\d+/\d+\] )|(?<= \d\d[hm]\d\d[ms])(?= \S|$)'
+)
 
 
 class PackageManagerDnf5(PackageManagerBase):
@@ -312,6 +322,26 @@ class PackageManagerDnf5(PackageManagerBase):
 
     progress_phases = ['download', 'install']
 
+    def split_output_line(self, package_manager_output: str) -> List[str]:
+        """
+        Records of dnf5 output
+
+        Older versions of dnf5 write the progress records of the
+        download and the transaction one after the other without
+        a line break if the output is not a terminal, e.g
+        [ 1/9] bash-0:5.3-1.x86_64 100% | 1.0 MiB/s | 1.9 MiB | 00m00s[ 2/9] ...
+        Such output is split at the start and the end of each progress
+        record. The last record is empty if the output ends with the
+        end of a progress record
+
+        :param str package_manager_output: output
+
+        :return: records of the output
+
+        :rtype: list
+        """
+        return DNF5_RECORD_START.split(package_manager_output)
+
     def get_progress_event(
         self, package_manager_output: str
     ) -> Optional[PackageManagerEventT]:
@@ -342,7 +372,8 @@ class PackageManagerDnf5(PackageManagerBase):
                 # package names are cut to the column width, the
                 # position makes each package unique
                 package=f'{match.group(1)}:{name}',
-                removed=match.group(3) == 'Removing',
+                # older dnf5 versions report a removal as Erasing
+                removed=match.group(3) in ('Removing', 'Erasing'),
             )
         match = DNF5_TRANSACTION_STEP.match(line)
         if match:

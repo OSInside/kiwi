@@ -296,6 +296,7 @@ class SystemPrepare:
                     with_stderr=True if package_manager == 'dnf5' else False,
                     event_method=manager.get_progress_event,
                     progress_phases=manager.progress_phases,
+                    split_method=manager.split_output_line,
                 )
             except Exception as issue:
                 if manager.has_failed(process.returncode()):
@@ -377,6 +378,7 @@ class SystemPrepare:
                         ),
                         event_method=manager.get_progress_event,
                         progress_phases=manager.progress_phases,
+                        split_method=manager.split_output_line,
                     )
                 except Exception as issue:
                     if manager.has_failed(process.returncode()):
@@ -480,6 +482,7 @@ class SystemPrepare:
                         ),
                         event_method=manager.get_progress_event,
                         progress_phases=manager.progress_phases,
+                        split_method=manager.split_output_line,
                     )
                 except Exception as issue:
                     raise KiwiSystemInstallPackagesFailed(
@@ -522,6 +525,7 @@ class SystemPrepare:
                         ),
                         event_method=manager.get_progress_event,
                         progress_phases=manager.progress_phases,
+                        split_method=manager.split_output_line,
                     )
                     manager.post_process_delete_requests(self.root_bind)
                 except Exception as issue:
