@@ -756,6 +756,8 @@ class Defaults:
             'test',
             'true',
             'loadenv',
+            # wildcard support, used to load the fonts of a theme
+            'regexp',
         ]
         if multiboot:
             modules.append('multiboot')

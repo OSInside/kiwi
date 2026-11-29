@@ -17,9 +17,9 @@
 #
 import os
 import logging
-from collections import namedtuple
+from collections import namedtuple, deque
 from kiwi.command import CommandCallT
-from typing import Any, NamedTuple, List, Callable, Optional
+from typing import Any, NamedTuple, List, Callable, Optional, Deque
 from rich.progress import (
     BarColumn,
     Progress,
@@ -37,6 +37,9 @@ from kiwi.utils.install_progress import InstallProgress, PackageManagerEventT
 from kiwi.exceptions import KiwiCommandError
 
 log: Any = logging.getLogger('kiwi')
+
+# maximum number of bytes read from the output of a command at once
+READ_SIZE = 65536
 
 
 class PollT(NamedTuple):
@@ -77,6 +80,7 @@ class CommandProcess:
         event_method: Callable[[str], Optional[PackageManagerEventT]],
         progress_phases: List[str],
         with_stderr: bool = False,
+        split_method: Optional[Callable[[str], List[str]]] = None,
     ) -> None:
         """
         Iterate over process and show progress in percent
@@ -89,6 +93,10 @@ class CommandProcess:
         :param function event_method: method reading progress events
         :param list progress_phases: phases counted by the progress
         :param bool with_stderr: read the stderr output too
+        :param function split_method:
+            method splitting output into its records, for output
+            which contains several records in one line, see
+            CommandIterator
         """
         install_progress = InstallProgress(progress_phases)
         with Progress(
@@ -111,6 +119,7 @@ class CommandProcess:
             disable=not KiwiConsole.stdout.is_terminal,
         ) as progress:
             task = progress.add_task('Processing', total=InstallProgress.TOTAL)
+            self.command.split_method = split_method
             for lineT in self.command:
                 lines = [lineT.stdout_line]
                 if with_stderr:
@@ -167,47 +176,132 @@ class CommandIterator:
     """
     **Implements an Iterator for Instances of Command**
 
+    The output is provided line by line. With a split method, the
+    output is provided record by record. A split method splits
+    output into its records, for output which contains several
+    records in one line, e.g the progress of each package. Records
+    are provided once they are complete, without waiting for the end
+    of the line. The last record of the output given to the split
+    method is the unfinished rest of it, which is empty if the output
+    ends with a complete record
+
     :param subprocess command: instance of subprocess
+    :param function split_method: method splitting output into records
     """
 
-    def __init__(self, command: CommandCallT) -> None:
+    def __init__(
+        self,
+        command: CommandCallT,
+        split_method: Optional[Callable[[str], List[str]]] = None,
+    ) -> None:
         self.command = command
+        self.split_method = split_method
         self.command_error_output = bytes(b'')
         self.command_output_line = bytes(b'')
         self.command_error_line = bytes(b'')
         self.output_eof_reached = False
         self.errors_eof_reached = False
+        # lines of stdout and stderr in the order they were read
+        self.lines: Deque[PollT] = deque()
 
     def __next__(self) -> PollT:
-        line_stdout = ''
-        line_stderr = ''
-        if self.command.process.poll() is not None:
+        """
+        Next line of the process output
+
+        Each item carries either a line of stdout or of stderr, in
+        the order the output was read. If no complete line is
+        available, an item with empty lines is returned
+
+        :return: PollT(stdout_line, stderr_line)
+
+        :rtype: PollT
+        """
+        if not self.lines:
             if self.output_eof_reached and self.errors_eof_reached:
+                # all output is read, wait for the process to exit
+                self.command.process.wait()
                 raise StopIteration()
+            self._read_available_output()
+        if self.lines:
+            return self.lines.popleft()
+        return PollT(stdout_line='', stderr_line='')
 
-        if self.command.output_available():
-            byte_read = self.command.output.read(1)
-            if not byte_read:
+    def _read_available_output(self) -> None:
+        """
+        Read the data available on stdout and stderr
+
+        The data is read from the file descriptors directly, there
+        is no data buffered on the python side which the select
+        call of the availability check would not see. Otherwise
+        such data stays unread until new data arrives on the same
+        channel, and the lines of stdout and stderr get out of order
+        """
+        if not self.output_eof_reached and self.command.output_available():
+            data = os.read(self.command.output.fileno(), READ_SIZE)
+            if not data:
                 self.output_eof_reached = True
-            elif byte_read == bytes(b'\n'):
-                line_stdout = Codec.decode(self.command_output_line)
-                self.command_output_line = bytes(b'')
+                # last line without a line break
+                if self.command_output_line:
+                    self._add_line(self.command_output_line, is_error=False)
+                    self.command_output_line = bytes(b'')
             else:
-                self.command_output_line += byte_read
-
-        if self.command.error_available():
-            byte_read = self.command.error.read(1)
-            if not byte_read:
+                self.command_output_line = self._add_lines(
+                    self.command_output_line + data, is_error=False
+                )
+        if not self.errors_eof_reached and self.command.error_available():
+            data = os.read(self.command.error.fileno(), READ_SIZE)
+            if not data:
                 self.errors_eof_reached = True
-            elif byte_read == bytes(b'\n'):
-                line_stderr = Codec.decode(self.command_error_line)
-                self.command_error_line = bytes(b'')
-                self.command_error_output += byte_read
+                # last line without a line break
+                if self.command_error_line:
+                    self._add_line(self.command_error_line, is_error=True)
+                    self.command_error_line = bytes(b'')
             else:
-                self.command_error_line += byte_read
-                self.command_error_output += byte_read
+                self.command_error_output += data
+                self.command_error_line = self._add_lines(
+                    self.command_error_line + data, is_error=True
+                )
 
-        return PollT(stdout_line=line_stdout, stderr_line=line_stderr)
+    def _add_lines(self, data: bytes, is_error: bool) -> bytes:
+        """
+        Add the complete lines of the given data
+
+        :param bytes data: data read from stdout or stderr
+        :param bool is_error: data is from stderr
+
+        :return: rest of the data after the last line break
+
+        :rtype: bytes
+        """
+        *lines, rest = data.split(b'\n')
+        for line in lines:
+            if self.split_method:
+                for record in self.split_method(Codec.decode(line)):
+                    if record:
+                        self._add_record(record, is_error)
+            else:
+                self._add_line(line, is_error)
+        if self.split_method and rest:
+            try:
+                # the rest might end in the middle of a character
+                text = rest.decode()
+            except UnicodeDecodeError:
+                return rest
+            *records, text = self.split_method(text)
+            for record in records:
+                if record:
+                    self._add_record(record, is_error)
+            rest = text.encode()
+        return rest
+
+    def _add_line(self, line: bytes, is_error: bool) -> None:
+        self._add_record(Codec.decode(line), is_error)
+
+    def _add_record(self, record: str, is_error: bool) -> None:
+        if is_error:
+            self.lines.append(PollT(stdout_line='', stderr_line=record))
+        else:
+            self.lines.append(PollT(stdout_line=record, stderr_line=''))
 
     def get_error_output(self) -> str:
         """

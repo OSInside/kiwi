@@ -89,6 +89,7 @@ box:
           - root=/dev/vda3
           - rd.plymouth=0
           - selinux=0
+          - kernel.printk=4
         source: obs://Virtualization:Appliances:SelfContained:fedora/images
         packages_file: Fedora-Box.x86_64-System.json
         boxfiles:
@@ -152,6 +153,7 @@ box:
           - root=/dev/vda3
           - rd.plymouth=0
           - selinux=0
+          - kernel.printk=4
         source: obs://Virtualization:Appliances:SelfContained:universal/images
         packages_file: Universal-Box.x86_64-System.json
         boxfiles:

@@ -1571,6 +1571,7 @@ class TestBootLoaderConfigGrub2:
                     'test',
                     'true',
                     'loadenv',
+                    'regexp',
                     'multiboot',
                     'part_gpt',
                     'part_msdos',
@@ -1683,6 +1684,7 @@ class TestBootLoaderConfigGrub2:
                     'test',
                     'true',
                     'loadenv',
+                    'regexp',
                     'part_gpt',
                     'part_msdos',
                     'efi_gop',
@@ -2463,6 +2465,7 @@ class TestBootLoaderConfigGrub2:
                     'test',
                     'true',
                     'loadenv',
+                    'regexp',
                     'part_gpt',
                     'part_msdos',
                     'boot',
@@ -2613,6 +2616,7 @@ class TestBootLoaderConfigGrub2:
                     'test',
                     'true',
                     'loadenv',
+                    'regexp',
                     'part_gpt',
                     'part_msdos',
                     'biosdisk',
@@ -2679,6 +2683,7 @@ class TestBootLoaderConfigGrub2:
                     'test',
                     'true',
                     'loadenv',
+                    'regexp',
                     'part_gpt',
                     'part_msdos',
                     'efi_gop',
@@ -2994,6 +2999,52 @@ class TestBootLoaderConfigGrub2:
             'root_dir/boot/grub2/themes',
         )
         assert data.sync_data.call_args_list[0] == call(options=['-a'])
+
+    def _create_fedora_theme_layout(self, root):
+        # grub2-breeze-theme on Fedora installs the theme to the boot
+        # directory only, without a background.png
+        theme = root / 'boot/grub2/themes/breeze'
+        theme.mkdir(parents=True)
+        (theme / 'theme.txt').write_text('theme')
+        (root / 'usr/share/grub2').mkdir(parents=True)
+        (root / 'usr/share/grub2/unicode.pf2').write_text('font')
+
+    @patch('kiwi.bootloader.config.grub2.Command.run')
+    @patch('kiwi.bootloader.config.grub2.DataSync')
+    def test_copy_theme_data_to_boot_directory_from_boot_path(
+        self, mock_DataSync, mock_Command_run, tmp_path
+    ):
+        # a live or install ISO, the theme data of the image root is
+        # synced to the boot directory of the ISO
+        lookup_path = tmp_path / 'image-root'
+        self._create_fedora_theme_layout(lookup_path)
+        self.bootloader.boot_dir = str(tmp_path / 'iso')
+        self.bootloader.theme = 'breeze'
+        self.bootloader.terminal_output = 'gfxterm'
+        self.bootloader._copy_theme_data_to_boot_directory(
+            str(lookup_path), 'iso'
+        )
+        mock_DataSync.assert_called_once_with(
+            f'{lookup_path}/boot/grub2/themes/breeze',
+            f'{tmp_path}/iso/boot/grub2/themes',
+        )
+        mock_DataSync.return_value.sync_data.assert_called_once_with(
+            options=['-a']
+        )
+
+    @patch('kiwi.bootloader.config.grub2.Command.run')
+    @patch('kiwi.bootloader.config.grub2.DataSync')
+    def test_copy_theme_data_to_boot_directory_in_boot_path(
+        self, mock_DataSync, mock_Command_run, tmp_path
+    ):
+        # a disk, the theme data is in place already
+        self._create_fedora_theme_layout(tmp_path)
+        self.bootloader.boot_dir = str(tmp_path)
+        self.bootloader.theme = 'breeze'
+        self.bootloader.terminal_output = 'gfxterm'
+        self.bootloader._copy_theme_data_to_boot_directory(None, 'disk')
+        assert not mock_DataSync.called
+        assert self.bootloader.terminal_output == 'gfxterm'
 
     @patch('kiwi.bootloader.config.grub2.Command.run')
     @patch('kiwi.bootloader.config.grub2.Path.which')

@@ -237,6 +237,17 @@ class TestPackageManagerDnf5:
                 True,
             )
         )
+        # older dnf5 versions report a removal as Erasing
+        assert event('[ 5/9] Erasing vim-2:9.1-1.fc43.x86_64 100%') == (
+            PackageManagerEventT(
+                'install',
+                'Erasing vim-2:9.1-1.fc43.x86_64',
+                5,
+                9,
+                '5:vim-2:9.1-1.fc43.x86_64',
+                True,
+            )
+        )
         assert event(
             '>>> Running %post scriptlet: systemd-udev-0:258.11-1.fc43.x86_64'
         ) == PackageManagerEventT(
@@ -245,6 +256,40 @@ class TestPackageManagerDnf5:
             package='%post(systemd-udev-0:258.11-1.fc43.x86_64)',
         )
         assert event('>>> Finished %post scriptlet: systemd-udev') is None
+
+    def test_split_output_line(self):
+        split = self.manager.split_output_line
+        bar_1 = (
+            '[  1/108] dracut-kiwi-live-0:9.25.16-1. 100% | 28.4 KiB | 00m00s'
+        )
+        bar_2 = (
+            '[  2/108] dhcp-client-12:4.4.3-9.P1.fc3 100% | 82.7 KiB | 00m01s'
+        )
+        # records of dnf5 >= 5.1.17 are on their own lines, a progress
+        # record is complete with the elapsed time
+        assert split(bar_1) == [bar_1, '']
+        assert split('Transaction Summary:') == ['Transaction Summary:']
+        # records of older dnf5 versions follow each other
+        assert split(bar_1 + bar_2) == [bar_1, bar_2, '']
+        assert split(
+            '>>> Stop post-install scriptlet: lvm2-0:2.03.22-1.fc39.x86_64'
+            + bar_2
+        ) == [
+            '>>> Stop post-install scriptlet: lvm2-0:2.03.22-1.fc39.x86_64',
+            bar_2,
+            '',
+        ]
+        assert split(
+            ' Fedora 39 openh264 (From Cisco) 100% |   6.6 KiB |  00m01s'
+            ' Fedora 39 - x86_64              100% |  20.8 MiB |  00m03s'
+        ) == [
+            ' Fedora 39 openh264 (From Cisco) 100% |   6.6 KiB |  00m01s',
+            ' Fedora 39 - x86_64              100% |  20.8 MiB |  00m03s',
+            '',
+        ]
+        # the rest of output read so far is not complete
+        assert split(bar_1 + bar_2[:20]) == [bar_1, bar_2[:20]]
+        assert split(bar_1[:-1]) == [bar_1[:-1]]
 
     @patch('kiwi.package_manager.dnf5.RpmDataBase')
     def test_post_process_install_requests_bootstrap(self, mock_RpmDataBase):

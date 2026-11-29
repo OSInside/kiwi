@@ -198,6 +198,30 @@ class PackageManagerBase:
         """
         return None
 
+    def split_output_line(self, package_manager_output: str) -> List[str]:
+        """
+        Records of package manager output
+
+        Some package managers write records of their output without
+        a line break, e.g the progress of each package. Such output
+        is split into its records, such that each record is logged
+        and read for progress events on its own, as soon as it is
+        complete. The given output is a line, or the output read so
+        far of a line which is not complete yet. The last record is
+        the unfinished rest of the output, it is empty if the output
+        ends with a complete record, see CommandIterator
+
+        Implementation in specialized package manager class. Without
+        an implementation the output is a single record
+
+        :param str package_manager_output: output
+
+        :return: records of the output
+
+        :rtype: list
+        """
+        return [package_manager_output]
+
     @decommissioned
     def database_consistent(self) -> None:
         pass  # pragma: no cover

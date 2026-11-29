@@ -27,6 +27,7 @@ from kiwi.command import Command
 from kiwi.defaults import Defaults
 from kiwi.path import Path
 from kiwi.mount_manager import MountManager
+from kiwi.system.shared_journal import SharedJournal
 from kiwi.utils.checksum import Checksum
 from kiwi.system.root_init import RootInit
 
@@ -52,6 +53,8 @@ class RootBind:
     :param list bind_locations: list of kernel filesystems to bind mount
     :param str shared_location: shared directory between image root and
         build system root
+    :param SharedJournal shared_journal: journal of the host shared
+        with the image root
     """
 
     def __init__(self, root_init: RootInit):
@@ -77,6 +80,8 @@ class RootBind:
         ]
         # share the following directory with the host
         self.shared_location = '/' + Defaults.get_shared_cache_location()
+        # share the journal of the host, providing the /dev/log socket
+        self.shared_journal = SharedJournal(self.root_dir)
 
     def mount_kernel_file_systems(self, delta_root: bool = False) -> None:
         """
@@ -110,6 +115,11 @@ class RootBind:
                     )
                     shared_mount.bind_mount()
                     self.mount_stack.append(shared_mount)
+
+            # The /dev/log socket bound with /dev refers to the journal
+            # of the host. In a delta root no mount point is created,
+            # it would become part of the delta like any other change
+            self.shared_journal.mount(create_mountpoint=not delta_root)
         except Exception as e:
             self.cleanup()
             raise KiwiMountKernelFileSystemsError(
@@ -123,6 +133,7 @@ class RootBind:
         :raises KiwiMountKernelFileSystemsError: if some kernel filesystem
             fails to mount
         """
+        self.shared_journal.umount()
         umounts = [
             mnt for mnt in self.mount_stack if mnt.device in self.bind_locations
         ]
@@ -230,6 +241,7 @@ class RootBind:
         """
         Cleanup mounted locations, directories and intermediate config files
         """
+        self.shared_journal.umount()
         self._cleanup_mount_stack()
         self._cleanup_dir_stack()
         self._cleanup_intermediate_config()

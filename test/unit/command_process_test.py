@@ -15,55 +15,30 @@ class TestCommandProcess:
     def inject_fixtures(self, caplog):
         self._caplog = caplog
 
-    def poll(self):
-        return self.data_flow.pop()
-
-    def outavailable(self):
-        return True
-
-    def erravailable(self):
-        return True
-
-    def outdata(self):
-        return self.data_out.pop()
-
-    def errdata(self):
-        return self.data_err.pop()
-
-    def create_flow_method(self, method):
-        def create_method(arg=None):
-            return method()
-
-        return create_method
-
     def setup(self):
-        self.data_flow = [True, None, None, None, None, None, None, None]
-        self.data_out = [
-            bytes(b''),
-            bytes(b''),
-            bytes(b'\n'),
-            bytes(b'a'),
-            bytes(b't'),
-            bytes(b'a'),
-            bytes(b'd'),
-        ]
-        self.data_err = [
-            bytes(b''),
-            bytes(b'\n'),
-            bytes(b'r'),
-            bytes(b'o'),
-            bytes(b'r'),
-            bytes(b'r'),
-            bytes(b'e'),
-        ]
-        self.flow = self.create_flow_method(self.poll)
-        self.flow_out_available = self.create_flow_method(self.outavailable)
-        self.flow_err_available = self.create_flow_method(self.erravailable)
-        self.flow_out = self.create_flow_method(self.outdata)
-        self.flow_err = self.create_flow_method(self.errdata)
+        # data read from stdout and stderr, an empty read is the EOF
+        self.data_out = [bytes(b'data\n'), bytes(b'')]
+        self.data_err = [bytes(b'error\n'), bytes(b'')]
+        self.os_read = patch('kiwi.command_process.os.read').start()
+        self.os_read.side_effect = self.read
 
     def setup_method(self, cls):
         self.setup()
+
+    def teardown_method(self, cls):
+        patch.stopall()
+
+    def read(self, fd, size):
+        return self.data_out.pop(0) if fd == 1 else self.data_err.pop(0)
+
+    def _process(self, mock_command, returncode=0):
+        process = CommandProcess(mock_command)
+        process.command.command.output_available.return_value = True
+        process.command.command.error_available.return_value = True
+        process.command.command.output.fileno.return_value = 1
+        process.command.command.error.fileno.return_value = 2
+        process.command.command.process.returncode = returncode
+        return process
 
     @patch('kiwi.command.Command')
     def test_returncode(self, mock_command):
@@ -79,16 +54,6 @@ class TestCommandProcess:
             process.poll_show_progress(lambda line: None, [], True)
             assert 'system: data' in self._caplog.text
             assert 'system: error' in self._caplog.text
-
-    def _process(self, mock_command):
-        process = CommandProcess(mock_command)
-        process.command.command.process.poll = self.flow
-        process.command.command.output_available = self.flow_out_available
-        process.command.command.error_available = self.flow_err_available
-        process.command.command.output.read = self.flow_out
-        process.command.command.error.read = self.flow_err
-        process.command.command.process.returncode = 0
-        return process
 
     @patch('kiwi.command_process.Progress')
     @patch('kiwi.command.Command')
@@ -141,51 +106,26 @@ class TestCommandProcess:
 
     @patch('kiwi.command.Command')
     def test_poll_show_progress_raises(self, mock_command):
-        process = CommandProcess(mock_command)
-        process.command.command.process.poll = self.flow
-        process.command.command.output_available = self.flow_out_available
-        process.command.command.error_available = self.flow_err_available
-        process.command.command.output.read = self.flow_out
-        process.command.command.error.read = self.flow_err
-        process.command.command.process.returncode = 1
+        process = self._process(mock_command, returncode=1)
         with raises(KiwiCommandError):
             process.poll_show_progress(lambda line: None, [])
 
     @patch('kiwi.command.Command')
     def test_poll(self, mock_command):
-        process = CommandProcess(mock_command)
-        process.command.command.process.poll = self.flow
-        process.command.command.output_available = self.flow_out_available
-        process.command.command.error_available = self.flow_err_available
-        process.command.command.output.read = self.flow_out
-        process.command.command.error.read = self.flow_err
-        process.command.command.process.returncode = 0
+        process = self._process(mock_command, returncode=0)
         with self._caplog.at_level(logging.DEBUG):
             process.poll()
             assert 'system: data' in self._caplog.text
 
     @patch('kiwi.command.Command')
     def test_poll_raises(self, mock_command):
-        process = CommandProcess(mock_command)
-        process.command.command.process.poll = self.flow
-        process.command.command.output_available = self.flow_out_available
-        process.command.command.error_available = self.flow_err_available
-        process.command.command.output.read = self.flow_out
-        process.command.command.error.read = self.flow_err
-        process.command.command.output.read.return_value = 'data'
-        process.command.command.process.returncode = 1
+        process = self._process(mock_command, returncode=1)
         with raises(KiwiCommandError):
             process.poll()
 
     @patch('kiwi.command.Command')
     def test_poll_and_watch(self, mock_command):
-        process = CommandProcess(mock_command)
-        process.command.command.process.poll = self.flow
-        process.command.command.output_available = self.flow_out_available
-        process.command.command.error_available = self.flow_err_available
-        process.command.command.output.read = self.flow_out
-        process.command.command.error.read = self.flow_err
-        process.command.command.process.returncode = 1
+        process = self._process(mock_command, returncode=1)
         with self._caplog.at_level(logging.DEBUG):
             result = process.poll_and_watch()
             assert '--------------out start-------------' in self._caplog.text
@@ -205,3 +145,81 @@ class TestCommandProcess:
     def test_get_pid(self):
         iterator = CommandIterator(Mock())
         assert iterator.get_pid() == iterator.command.process.pid
+
+    @patch('kiwi.command.Command')
+    def test_poll_show_progress_split_method(self, mock_command):
+        self.data_out = [bytes(b'one;two\n'), bytes(b'')]
+        process = self._process(mock_command)
+        lines = []
+
+        def event(line):
+            lines.append(line)
+
+        with self._caplog.at_level(logging.DEBUG):
+            process.poll_show_progress(
+                event, [], True, split_method=lambda line: line.split(';')
+            )
+        assert lines == ['one', 'two', 'error']
+        assert 'system: one\n' in self._caplog.text
+        assert 'system: two\n' in self._caplog.text
+
+    @patch('kiwi.command.Command')
+    def test_command_iterator_records(self, mock_command):
+        # records are provided once complete, before the end of the
+        # line, a rest which ends in a character is kept until the
+        # character is complete
+        self.data_out = [
+            bytes(b'a;b;c'),
+            bytes('d;\u00e4'.encode()[:-1]),
+            bytes('\u00e4'.encode()[-1:] + b';e\n;\n'),
+            bytes(b''),
+        ]
+        self.data_err = [bytes(b'')]
+        iterator = self._process(mock_command).command
+        iterator.split_method = lambda output: output.split(';')
+        records = []
+        for line in iterator:
+            if line.stdout_line:
+                records.append(line.stdout_line)
+        assert records == ['a', 'b', 'cd', '\u00e4', 'e']
+
+    @patch('kiwi.command.Command')
+    def test_command_iterator_lines(self, mock_command):
+        # lines are read in chunks, which end anywhere in a line, the
+        # lines of stdout and stderr keep the order they were read in
+        # and the last line is read without a line break
+        self.data_out = [
+            bytes(b'out 1\nou'),
+            bytes(b't 2\nout 3\n'),
+            bytes(b'last'),
+        ]
+        self.data_err = [bytes(b'err 1\n'), bytes(b''), bytes(b'')]
+        process = self._process(mock_command)
+        iterator = process.command
+        available = {'out': [True, True, False, True, True], 'err': [True]}
+        iterator.command.output_available.side_effect = lambda: available[
+            'out'
+        ].pop(0)
+        iterator.command.error_available.side_effect = lambda: (
+            available['err'].pop(0) if available['err'] else True
+        )
+        self.data_out.append(bytes(b''))
+        lines = [
+            line.stdout_line or f'stderr: {line.stderr_line}'
+            for line in iterator
+            if line.stdout_line or line.stderr_line
+        ]
+        assert lines == ['out 1', 'stderr: err 1', 'out 2', 'out 3', 'last']
+        assert iterator.get_error_output() == 'err 1\n'
+        iterator.command.process.wait.assert_called_once_with()
+        # the data is read from the file descriptors directly
+        assert self.os_read.call_args_list[0] == call(1, 65536)
+
+    @patch('kiwi.command.Command')
+    def test_command_iterator_last_error_line(self, mock_command):
+        self.data_err = [bytes(b'error'), bytes(b'')]
+        iterator = self._process(mock_command).command
+        assert [line.stderr_line for line in iterator if line.stderr_line] == [
+            'error'
+        ]
+        assert iterator.get_error_output() == 'error'

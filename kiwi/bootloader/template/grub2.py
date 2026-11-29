@@ -118,6 +118,9 @@ class BootLoaderTemplateGrub2:
             + os.linesep
         )
 
+        # The fonts of a theme are loaded from the theme directory. This
+        # requires wildcard support by the grub regexp module. Without
+        # it, only the predefined font files are loaded
         self.header_theme = (
             self.fonts
             + dedent(
@@ -125,17 +128,25 @@ class BootLoaderTemplateGrub2:
             if [ -f $${font} ];then
                 loadfont $${font}
             fi
-            if [ -f ($$root)${bootpath}/$${ascii_font} ];then
-                loadfont ($$root)${bootpath}/$${ascii_font}
-            fi
-            if [ -f ($$root)${bootpath}/$${sans_bold_14_font} ];then
-                loadfont ($$root)${bootpath}/$${sans_bold_14_font}
-            fi
-            if [ -f ($$root)${bootpath}/$${sans_10_font} ];then
-                loadfont ($$root)${bootpath}/$${sans_10_font}
-            fi
-            if [ -f ($$root)${bootpath}/$${sans_12_font} ];then
-                loadfont ($$root)${bootpath}/$${sans_12_font}
+            for theme_font in ($$root)${bootpath}/${boot_directory_name}/themes/${theme}/*.pf2; do
+                if [ -f $${theme_font} ];then
+                    loadfont $${theme_font}
+                    set theme_fonts_loaded=true
+                fi
+            done
+            if [ -z "$${theme_fonts_loaded}" ];then
+                if [ -f ($$root)${bootpath}/$${ascii_font} ];then
+                    loadfont ($$root)${bootpath}/$${ascii_font}
+                fi
+                if [ -f ($$root)${bootpath}/$${sans_bold_14_font} ];then
+                    loadfont ($$root)${bootpath}/$${sans_bold_14_font}
+                fi
+                if [ -f ($$root)${bootpath}/$${sans_10_font} ];then
+                    loadfont ($$root)${bootpath}/$${sans_10_font}
+                fi
+                if [ -f ($$root)${bootpath}/$${sans_12_font} ];then
+                    loadfont ($$root)${bootpath}/$${sans_12_font}
+                fi
             fi
             if [ -f ($$root)${bootpath}/${boot_directory_name}/themes/${theme}/theme.txt ];then
                 set theme=($$root)${bootpath}/${boot_directory_name}/themes/${theme}/theme.txt
@@ -153,17 +164,25 @@ class BootLoaderTemplateGrub2:
             if [ -f $${font} ];then
                 loadfont $${font}
             fi
-            if [ -f ($$root)/boot/$${ascii_font} ];then
-                loadfont ($$root)/boot/$${ascii_font}
-            fi
-            if [ -f ($$root)/boot/$${sans_bold_14_font} ];then
-                loadfont ($$root)/boot/$${sans_bold_14_font}
-            fi
-            if [ -f ($$root)/boot/$${sans_10_font} ];then
-                loadfont ($$root)/boot/$${sans_10_font}
-            fi
-            if [ -f ($$root)/boot/$${sans_12_font} ];then
-                loadfont ($$root)/boot/$${sans_12_font}
+            for theme_font in ($$root)/boot/${boot_directory_name}/themes/${theme}/*.pf2; do
+                if [ -f $${theme_font} ];then
+                    loadfont $${theme_font}
+                    set theme_fonts_loaded=true
+                fi
+            done
+            if [ -z "$${theme_fonts_loaded}" ];then
+                if [ -f ($$root)/boot/$${ascii_font} ];then
+                    loadfont ($$root)/boot/$${ascii_font}
+                fi
+                if [ -f ($$root)/boot/$${sans_bold_14_font} ];then
+                    loadfont ($$root)/boot/$${sans_bold_14_font}
+                fi
+                if [ -f ($$root)/boot/$${sans_10_font} ];then
+                    loadfont ($$root)/boot/$${sans_10_font}
+                fi
+                if [ -f ($$root)/boot/$${sans_12_font} ];then
+                    loadfont ($$root)/boot/$${sans_12_font}
+                fi
             fi
             if [ -f ($$root)/boot/${boot_directory_name}/themes/${theme}/theme.txt ];then
                 set theme=($$root)/boot/${boot_directory_name}/themes/${theme}/theme.txt

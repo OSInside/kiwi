@@ -78,7 +78,9 @@ function wait_network {
     local sleep_timeout=2
     local retry_count=5
     local check=0
-    echo "Waiting for link up on lan0..."
+    if is_debug; then
+        echo "Waiting for link up on lan0..."
+    fi
     while true;do
         if ip link ls lan0 | grep -qi "state UP"; then
             # interface link is up
@@ -88,7 +90,9 @@ function wait_network {
             # interface link did not came up
             exit 1
         fi
-        echo "Waiting for link up on lan0..."
+        if is_debug; then
+            echo "Waiting for link up on lan0..."
+        fi
         check=$((check + 1))
         sleep "${sleep_timeout}"
     done
@@ -284,18 +288,49 @@ function install_kiwi_from_git {
         tar -C / -xf - --no-overwrite-dir --keep-directory-symlink
 }
 
+function print_kiwi_git_summary {
+    # """
+    # Print the version and git branch of the KIWI installed
+    # by install_kiwi_from_git
+    # """
+    local source_dir=/var/tmp/kiwi-git
+    local version
+    local branch
+    declare kiwi_git_branch=${kiwi_git_branch}
+    version=$(
+        cd / && python3 -I -c \
+        'from kiwi.version import __version__; print(__version__)'
+    )
+    # without a requested branch the default branch of the repo is used
+    branch=${kiwi_git_branch:-$(
+        git -C "${source_dir}" rev-parse --abbrev-ref HEAD
+    )}
+    echo "Using KIWI version ${version} from git branch ${branch}"
+}
+
 function finish {
     if ! grep -q kiwi-no-halt "$(get_cmdline_file)"; then
         if ! is_container; then
-            halt -p
+            # systemctl poweroff asks logind first to set the wall
+            # message and to power off, before it falls back to the
+            # service manager. logind is masked in the boxes, which
+            # causes error messages on the console. Thus start the
+            # poweroff target directly, which is what the fallback
+            # does, see man systemctl
+            systemctl start poweroff.target \
+                --job-mode=replace-irreversibly --no-block
         else
             reboot -f
         fi
     fi
 }
 
+function is_debug {
+    grep -q kiwi-no-halt "$(get_cmdline_file)"
+}
+
 # main
-if grep -q kiwi-no-halt "$(get_cmdline_file)"; then
+if is_debug; then
     # trace the script in debug mode only, see boxbuild --box-debug,
     # such that the console shows the output of the build
     set -x
@@ -342,8 +377,18 @@ if [ -n "${kiwi_version}" ]; then
         exit 1
     fi
 elif [ -n "${kiwi_git_repo}" ]; then
-    if ! install_kiwi_from_git; then
-        exit 1
+    if is_debug; then
+        if ! install_kiwi_from_git; then
+            exit 1
+        fi
+    else
+        # show the output of the installation only on failure,
+        # otherwise a summary of the KIWI version in use
+        if ! install_kiwi_from_git &>/var/tmp/kiwi-git.log; then
+            cat /var/tmp/kiwi-git.log
+            exit 1
+        fi
+        print_kiwi_git_summary
     fi
 fi
 
