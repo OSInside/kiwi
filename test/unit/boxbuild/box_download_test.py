@@ -17,7 +17,7 @@ class TestBoxDownload:
         self.box_stage.register.return_value = 'register_file'
         mock_DirFiles.return_value = self.box_stage
         mock_get_box_config_file.return_value = (
-            '../data/boxbuild/kiwi_boxed_plugin.yml'
+            '../data/boxbuild/kiwi_boxconfig.yml'
         )
         with patch.dict('os.environ', {'HOME': 'HOME'}):
             self.box = BoxDownload('suse', 'x86_64')
@@ -57,13 +57,21 @@ class TestBoxDownload:
             'register_file'
         )
         mock_get_box_config_file.return_value = (
-            '../data/boxbuild/kiwi_boxed_plugin.yml'
+            '../data/boxbuild/kiwi_boxconfig.yml'
         )
         with patch.dict(
             'os.environ', {'KIWI_BOXED_CACHE_DIR': '/some/custom/dir'}
         ):
             BoxDownload('suse', 'x86_64')
         mock_Path.create.assert_called_once_with('/some/custom/dir/suse')
+
+    @patch('kiwi.boxbuild.box_download.BoxConfig')
+    @patch('kiwi.boxbuild.box_download.Path')
+    @patch('kiwi.boxbuild.box_download.DirFiles')
+    def test_custom_config_file(self, mock_DirFiles, mock_Path, mock_BoxConfig):
+        box = BoxDownload('suse', 'x86_64', 'my_boxes.yml')
+        mock_BoxConfig.assert_called_once_with('suse', 'x86_64', 'my_boxes.yml')
+        assert box.config_file == 'my_boxes.yml'
 
     BOX_DIR = 'HOME/.kiwi_boxes/suse'
     KERNEL = 'SUSE-Box.x86_64-1.42.1-Kernel-BuildBox.tar.xz'
@@ -225,12 +233,13 @@ class TestBoxDownload:
         assert not self.mock_get_verified_checksums.called
         assert not self.mock_verify_checksum.called
 
+    @patch('os.path.isfile', lambda f: f == '/etc/kiwi_boxconfig.gpg')
     @patch('kiwi.boxbuild.box_download.BoxBuildDefaults.get_box_keyring_file')
     @patch('kiwi.boxbuild.box_download.Command.run')
     def test_get_verified_checksums(
         self, mock_Command_run, mock_get_box_keyring_file, tmp_path
     ):
-        mock_get_box_keyring_file.return_value = '/etc/kiwi_boxed_plugin.gpg'
+        mock_get_box_keyring_file.return_value = '/etc/kiwi_boxconfig.gpg'
         mock_Command_run.return_value = Mock(returncode=0)
         kernel_sums = tmp_path / 'kernel.sha256'
         kernel_sums.write_text(f'aaa  {self.KERNEL}\n')
@@ -247,12 +256,14 @@ class TestBoxDownload:
         assert self.box._get_verified_checksums(
             self.CHECKSUM_FILES, local_files
         ) == {self.KERNEL: 'aaa', self.SYSTEM: 'bbb', 'other.file': 'ccc'}
+        # the keyring of the boxes config file in use
+        mock_get_box_keyring_file.assert_called_once_with('')
         assert mock_Command_run.call_args_list == [
             call(
                 [
                     'sqv',
                     '--keyring',
-                    '/etc/kiwi_boxed_plugin.gpg',
+                    '/etc/kiwi_boxconfig.gpg',
                     'kernel.asc',
                     str(kernel_sums),
                 ],
@@ -262,13 +273,85 @@ class TestBoxDownload:
                 [
                     'sqv',
                     '--keyring',
-                    '/etc/kiwi_boxed_plugin.gpg',
+                    '/etc/kiwi_boxconfig.gpg',
                     'system.asc',
                     str(system_sums),
                 ],
                 raise_on_error=False,
             ),
         ]
+
+    @patch('os.path.isfile')
+    @patch('kiwi.boxbuild.box_download.BoxBuildDefaults.get_box_keyring_file')
+    @patch('kiwi.boxbuild.box_download.Command.run')
+    def test_get_verified_checksums_with_signing_key(
+        self,
+        mock_Command_run,
+        mock_get_box_keyring_file,
+        mock_os_path_isfile,
+        tmp_path,
+    ):
+        mock_os_path_isfile.return_value = True
+        mock_Command_run.return_value = Mock(returncode=0)
+        box_sums = tmp_path / 'box.sha256'
+        box_sums.write_text(f'aaa  {self.KERNEL}\n')
+        with patch.object(
+            self.box.box_config,
+            'get_box_signing_key',
+            return_value='/etc/kiwi/box.gpg',
+        ):
+            assert self.box._get_verified_checksums(
+                ['box.sha256'],
+                {'box.sha256': str(box_sums), 'box.sha256.asc': 'box.asc'},
+            ) == {self.KERNEL: 'aaa'}
+        # the signing key of the box replaces the keyring
+        assert not mock_get_box_keyring_file.called
+        mock_os_path_isfile.assert_called_once_with('/etc/kiwi/box.gpg')
+        mock_Command_run.assert_called_once_with(
+            [
+                'sqv',
+                '--keyring',
+                '/etc/kiwi/box.gpg',
+                'box.asc',
+                str(box_sums),
+            ],
+            raise_on_error=False,
+        )
+
+    @patch('kiwi.boxbuild.box_download.Command.run')
+    def test_get_verified_checksums_signing_key_not_found(
+        self, mock_Command_run
+    ):
+        with patch.object(
+            self.box.box_config,
+            'get_box_signing_key',
+            return_value='/does/not/exist.gpg',
+        ):
+            with raises(KiwiBoxSignatureError) as issue:
+                self.box._get_verified_checksums(
+                    ['box.sha256'],
+                    {'box.sha256': 'box.sha256', 'box.sha256.asc': 'box.asc'},
+                )
+        assert format(issue.value) == (
+            'Key file to verify the box checksum files not found: '
+            '/does/not/exist.gpg'
+        )
+        assert not mock_Command_run.called
+
+    @patch('kiwi.boxbuild.box_download.Command.run')
+    def test_get_verified_checksums_keyring_not_found(self, mock_Command_run):
+        # a custom config file comes without its keyring
+        self.box.config_file = '/does/not/my_boxes.yml'
+        with raises(KiwiBoxSignatureError) as issue:
+            self.box._get_verified_checksums(
+                ['box.sha256'],
+                {'box.sha256': 'box.sha256', 'box.sha256.asc': 'box.asc'},
+            )
+        assert format(issue.value) == (
+            'Key file to verify the box checksum files not found: '
+            '/does/not/my_boxes.gpg'
+        )
+        assert not mock_Command_run.called
 
     @patch('kiwi.boxbuild.box_download.Command.run')
     def test_get_verified_checksums_bad_signature(self, mock_Command_run):

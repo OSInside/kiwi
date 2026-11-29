@@ -53,6 +53,7 @@
         <package name="iproute"/>
         <package name="tzdata"/>
         <package name="dbus-daemon"/>
+        <package name="util-linux-core"/>
         <package name="lvm2"/>
         <package name="xfsprogs"/>
         <package name="e2fsprogs"/>

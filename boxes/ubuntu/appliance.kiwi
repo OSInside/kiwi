@@ -99,6 +99,7 @@
         <package name="netcat-openbsd"/>
         <package name="zstd"/>
         <package name="util-linux"/>
+        <package name="bsdutils"/>
         <package name="fdisk"/>
         <package name="xxd"/>
         <package name="language-pack-en"/>

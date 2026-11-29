@@ -32,6 +32,9 @@ from kiwi.mount_manager import MountManager
 
 log = logging.getLogger('kiwi')
 
+# Journal of systemd based hosts, providing the /dev/log socket
+JOURNAL_DIR = '/run/systemd/journal'
+
 
 class BootImageDracut(BootImageBase):
     """
@@ -282,6 +285,7 @@ class BootImageDracut(BootImageBase):
                     )
                     stack.push(proc_mount)
                     proc_mount.bind_mount()
+                    self._share_journal(stack)
                     dracut_call = Command.run(
                         [
                             'chroot',
@@ -401,6 +405,7 @@ class BootImageDracut(BootImageBase):
                     )
                     stack.push(proc_mount)
                     proc_mount.bind_mount()
+                    self._share_journal(stack)
                     dracut_call = Command.run(
                         [
                             'chroot',
@@ -438,10 +443,13 @@ class BootImageDracut(BootImageBase):
         # dracut logs to /dev/kmsg and redirects to /dev/null. Without
         # /dev mounted this creates regular files with changing content
         # in the root tree which end up in the image
-        with MountManager(
-            device='/dev', mountpoint=self.boot_root_directory + '/dev'
-        ) as device_mount:
+        with ExitStack() as stack:
+            device_mount = MountManager(
+                device='/dev', mountpoint=self.boot_root_directory + '/dev'
+            )
+            stack.push(device_mount)
             device_mount.bind_mount()
+            self._share_journal(stack)
             cmd = Command.run(
                 [
                     'chroot',
@@ -452,6 +460,72 @@ class BootImageDracut(BootImageBase):
                 ]
             )
         return cmd.output.splitlines()
+
+    def _share_journal(self, stack: ExitStack) -> None:
+        """
+        Share the journal of the host with the chroot dracut runs in
+
+        dracut logs to syslog if the distribution configures it, e.g
+        with sysloglvl in /usr/lib/dracut/dracut.conf.d. The /dev/log
+        socket of the chroot comes with /dev of the host, where it
+        refers to the journal socket below /run/systemd/journal on
+        systemd based hosts. Without the journal in the chroot,
+        dracut logs to /dev/kmsg instead, and reports that there is
+        no syslog, which shows up in the kernel log of the host.
+        The journal is unmounted along with the other mounts on the
+        given stack, the directories created for its mount point
+        are deleted afterwards. The times of the directory they were
+        created in are restored, such that the image root stays the
+        same, which matters for reproducible builds with filesystems
+        that keep the modification times
+
+        :param ExitStack stack: stack of the mounts for dracut
+        """
+        if not os.path.isdir(JOURNAL_DIR):
+            return
+        created_dirs = []
+        path = JOURNAL_DIR
+        while not os.path.exists(self.boot_root_directory + path):
+            created_dirs.append(self.boot_root_directory + path)
+            path = os.path.dirname(path)
+        if created_dirs:
+            # the stack unwinds in reverse order, the directories are
+            # deleted once the journal is unmounted
+            stack.callback(
+                self._delete_mount_dirs,
+                created_dirs,
+                self.boot_root_directory + path,
+                os.stat(self.boot_root_directory + path),
+            )
+        journal_mount = MountManager(
+            device=JOURNAL_DIR,
+            mountpoint=self.boot_root_directory + JOURNAL_DIR,
+        )
+        stack.push(journal_mount)
+        journal_mount.bind_mount()
+
+    @staticmethod
+    def _delete_mount_dirs(
+        mount_dirs: List[str], parent_dir: str, parent_stat: os.stat_result
+    ) -> None:
+        """
+        Delete the given empty mount point directories, deepest first,
+        and restore the access and modification time of the directory
+        they were created in
+
+        :param list mount_dirs: directories, deepest first
+        :param str parent_dir: directory the first one was created in
+        :param stat_result parent_stat: status of parent_dir before
+        """
+        for mount_dir in mount_dirs:
+            try:
+                os.rmdir(mount_dir)
+            except OSError as issue:
+                log.warning(f'Failed to delete {mount_dir}: {issue}')
+                return
+        os.utime(
+            parent_dir, ns=(parent_stat.st_atime_ns, parent_stat.st_mtime_ns)
+        )
 
     def _get_drivers(self) -> List[str]:
         try:

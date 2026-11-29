@@ -59,13 +59,17 @@ class BoxDownload:
     Reads the box configuration file and provides an interface
     to download the box files according to the configuration
 
-    :param string boxname: name of the box from kiwi_boxed_plugin.yml
+    :param string boxname: name of the box from kiwi_boxconfig.yml
     :param string arch: arch name for box
+    :param string config_file: path to the boxes config file
     """
 
-    def __init__(self, boxname: str, arch: str = '') -> None:
+    def __init__(
+        self, boxname: str, arch: str = '', config_file: str = ''
+    ) -> None:
         self.arch = arch or platform.machine()
-        self.box_config = BoxConfig(boxname, arch)
+        self.config_file = config_file
+        self.box_config = BoxConfig(boxname, arch, config_file)
         self.box_dir = os.sep.join(
             [BoxBuildDefaults.get_local_box_cache_dir(), boxname]
         )
@@ -224,19 +228,29 @@ class BoxDownload:
         in the checksum file name with the .asc extension appended,
         like the open build service creates it. It is verified by
         sqv, the signature verification tool of the Sequoia OpenPGP
-        project, with the keyring from
+        project, with the signing key of the box, if the box
+        configuration sets one. Otherwise the keyring belonging to
+        the boxes config file is used, see
         BoxBuildDefaults.get_box_keyring_file
 
         :param list checksum_files: names of the checksum files
         :param dict local_files: local path of each downloaded file
 
-        :raises KiwiBoxSignatureError: if a signature is not valid
+        :raises KiwiBoxSignatureError: if the signing key or keyring
+            does not exist or if a signature is not valid
 
         :return: sha256 checksum by box file name
 
         :rtype: dict
         """
-        keyring = BoxBuildDefaults.get_box_keyring_file()
+        keyring = (
+            self.box_config.get_box_signing_key()
+            or BoxBuildDefaults.get_box_keyring_file(self.config_file)
+        )
+        if not os.path.isfile(keyring):
+            raise KiwiBoxSignatureError(
+                f'Key file to verify the box checksum files not found: {keyring}'
+            )
         checksums: Dict[str, str] = {}
         for checksum_file in checksum_files:
             local_checksum_file = local_files[checksum_file]

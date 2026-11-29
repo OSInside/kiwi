@@ -52,8 +52,10 @@ class SystemBoxbuildTask(CliTask):
         if self._help():
             return
 
+        config_file = self.command_args.get('--box-config') or ''
+
         if self.command_args.get('--list-boxes'):
-            print(BoxesConfig().dump_config())
+            print(BoxesConfig(config_file).dump_config())
 
         elif self.command_args.get('--box'):
             keep_open = bool(self.command_args.get('--box-debug'))
@@ -65,6 +67,7 @@ class SystemBoxbuildTask(CliTask):
                 box_container_build = BoxContainerBuild(
                     boxname=self.command_args['--box'],
                     arch=self._get_box_arch(),
+                    config_file=config_file,
                 )
                 with log.step(
                     'Building in {0} container box'.format(
@@ -97,6 +100,7 @@ class SystemBoxbuildTask(CliTask):
                     ssh_key=self.command_args.get('--ssh-key') or 'id_rsa',
                     ssh_port=self.command_args.get('--ssh-port') or '',
                     accel=not bool(self.command_args.get('--no-accel')),
+                    config_file=config_file,
                 )
                 with log.step(
                     'Building in {0} box'.format(self.command_args['--box'])

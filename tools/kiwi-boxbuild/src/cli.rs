@@ -66,9 +66,11 @@ pub struct Cli {
     /// Use the given boxes configuration file instead of the
     /// one provided by the runtime container. The file is
     /// shared with the runtime container as
-    /// /etc/kiwi_boxed_plugin.yml
+    /// /etc/kiwi_boxconfig.yml, along with its keyring, the
+    /// file of the same name with the .gpg suffix, and the
+    /// signing_key files of its boxes
     #[clap(long, value_name = "FILE", help_heading = "Options")]
-    pub boxbuild_config: Option<String>,
+    pub box_config: Option<String>,
 
     #[clap(subcommand)]
     pub command: Option<Commands>,
@@ -80,6 +82,8 @@ pub enum Commands {
     /// the box. The options --description and --target-dir
     /// are required
     Kiwi {
+        /// Options of the kiwi-ng system build command, passed
+        /// along to the build in the box as they are
         #[clap(
             value_name = "BUILD_OPTIONS",
             trailing_var_arg = true,
@@ -304,15 +308,15 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_boxbuild_config() {
+    fn test_parse_box_config() {
         let cli = Cli::try_parse_from([
             "kiwi-boxbuild", "--list-boxes"
         ]).unwrap();
-        assert!(cli.boxbuild_config.is_none());
+        assert!(cli.box_config.is_none());
         let cli = Cli::try_parse_from([
-            "kiwi-boxbuild", "--boxbuild-config", "boxes.yml", "--list-boxes"
+            "kiwi-boxbuild", "--box-config", "boxes.yml", "--list-boxes"
         ]).unwrap();
-        assert_eq!(cli.boxbuild_config.as_deref(), Some("boxes.yml"));
+        assert_eq!(cli.box_config.as_deref(), Some("boxes.yml"));
     }
 
     #[test]

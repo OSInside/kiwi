@@ -21,6 +21,7 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
 use crate::boxes;
+use crate::boxes_config;
 use crate::cli::{BoxbuildOptions, GlobalOptions};
 use crate::defaults;
 use crate::wsl;
@@ -84,7 +85,7 @@ pub struct SharedPath {
 
 pub fn build_image(
     global: &GlobalOptions, boxbuild: &BoxbuildOptions,
-    build_options: &[String], boxbuild_config: Option<&str>,
+    build_options: &[String], box_config: Option<&str>,
     runtime: &Runtime
 ) -> i32 {
     /*!
@@ -124,12 +125,39 @@ pub fn build_image(
         },
         None => None
     };
-    let boxes_config = match boxbuild_config {
-        Some(boxbuild_config) => match real_file(boxbuild_config) {
+    let boxes_config = match box_config {
+        Some(box_config) => match real_file(box_config) {
             Some(boxes_config) => Some(boxes_config),
             None => return result
         },
         None => None
+    };
+    // The signing keys of the boxes are host paths, the boxes config
+    // is staged along with them for the runtime. The staged files
+    // are deleted when the build is done
+    let staged_config = match &boxes_config {
+        Some(boxes_config) => match boxes_config::stage(
+            boxes_config, |signing_keys| match runtime {
+                Runtime::Container(_) => {
+                    Some(defaults::KIWI_BOXES_SIGNING_KEYS_DIR.to_string())
+                },
+                Runtime::Wsl(_) => wsl::wsl_path(signing_keys)
+            }
+        ) {
+            Ok(staged_config) => staged_config,
+            Err(error) => {
+                error!("{error}");
+                return result
+            }
+        },
+        None => None
+    };
+    let (boxes_config, signing_keys) = match &staged_config {
+        Some(staged_config) => (
+            Some(staged_config.config.clone()),
+            Some(staged_config.signing_keys.clone())
+        ),
+        None => (boxes_config, None)
     };
 
     // The exit code of a former build in the same target
@@ -161,8 +189,9 @@ pub fn build_image(
             };
             boxbuild_call(
                 &description, &target_dir, &boxes_dir,
-                boxes_config.as_deref(), shared_path.as_ref(), shm_size,
-                global, boxbuild, &build_options.options, container
+                boxes_config.as_deref(), signing_keys.as_deref(),
+                shared_path.as_ref(), shm_size, global, boxbuild,
+                &build_options.options, container
             )
         },
         Runtime::Wsl(image) => {
@@ -208,7 +237,7 @@ pub fn build_image(
 }
 
 pub fn list_boxes(
-    global: &GlobalOptions, boxbuild_config: Option<&str>,
+    global: &GlobalOptions, box_config: Option<&str>,
     runtime: &Runtime
 ) -> i32 {
     /*!
@@ -220,8 +249,8 @@ pub fn list_boxes(
     see boxes::format_box_list(). Output which cannot be read as
     list of boxes is shown as it is
     !*/
-    let boxes_config = match boxbuild_config {
-        Some(boxbuild_config) => match real_file(boxbuild_config) {
+    let boxes_config = match box_config {
+        Some(box_config) => match real_file(box_config) {
             Some(boxes_config) => Some(boxes_config),
             None => return 255
         },
@@ -267,7 +296,8 @@ pub fn list_boxes(
 }
 
 fn podman_run(
-    boxes_dir: &Path, boxes_config: Option<&Path>, with_terminal: bool
+    boxes_dir: &Path, boxes_config: Option<&Path>,
+    signing_keys: Option<&Path>, with_terminal: bool
 ) -> Option<Command> {
     /*!
     Create the podman call which runs an instance of the runtime
@@ -277,8 +307,13 @@ fn podman_run(
     based virtual machine started from within the runtime
     container. The boxes are stored on the host, such that they
     are downloaded only once. A boxes configuration file given
-    on the host is mounted read-only to the location kiwi reads
-    the system wide boxes configuration from
+    on the host is mounted read-only into the runtime container,
+    see boxes_config_args, along with its keyring if it exists.
+    kiwi expects the keyring of a boxes configuration file next
+    to it, with the .gpg suffix. The signing keys of its boxes,
+    staged in the signing_keys directory, are mounted read-only
+    to the location the staged boxes configuration refers to
+    them, see boxes_config::stage
     !*/
     let mut call = Command::new(defaults::PODMAN_PATH);
     call.arg("run")
@@ -301,18 +336,49 @@ fn podman_run(
                 boxes_config, Path::new(defaults::KIWI_BOXES_CONFIG_FILE)
             )?
         ));
+        let keyring = boxes_config.with_extension("gpg");
+        if keyring.is_file() {
+            call.arg("--volume").arg(format!(
+                "{}:ro", volume(
+                    &keyring, Path::new(defaults::KIWI_BOXES_KEYRING_FILE)
+                )?
+            ));
+        }
+    }
+    if let Some(signing_keys) = signing_keys {
+        call.arg("--volume").arg(format!(
+            "{}:ro", volume(
+                signing_keys, Path::new(defaults::KIWI_BOXES_SIGNING_KEYS_DIR)
+            )?
+        ));
     }
     Some(call)
+}
+
+fn boxes_config_args(boxes_config: Option<&Path>) -> Vec<String> {
+    /*!
+    Provide the kiwi-ng system boxbuild option which selects the
+    boxes configuration file mounted by podman_run. Without it,
+    kiwi uses the boxes configuration it comes with
+    !*/
+    match boxes_config {
+        Some(_) => vec![
+            "--box-config".to_string(),
+            defaults::KIWI_BOXES_CONFIG_FILE.to_string()
+        ],
+        None => Vec::new()
+    }
 }
 
 fn list_boxes_call(
     boxes_dir: &Path, boxes_config: Option<&Path>, global: &GlobalOptions,
     runtime_container: &str
 ) -> Option<Command> {
-    let mut call = podman_run(boxes_dir, boxes_config, false)?;
+    let mut call = podman_run(boxes_dir, boxes_config, None, false)?;
     call.arg(runtime_container)
         .args(global_args(global))
         .arg("system").arg("boxbuild")
+        .args(boxes_config_args(boxes_config))
         .arg("--list-boxes");
     Some(call)
 }
@@ -320,7 +386,8 @@ fn list_boxes_call(
 #[allow(clippy::too_many_arguments)]
 fn boxbuild_call(
     description: &Path, target_dir: &Path, boxes_dir: &Path,
-    boxes_config: Option<&Path>, shared_path: Option<&SharedPath>,
+    boxes_config: Option<&Path>, signing_keys: Option<&Path>,
+    shared_path: Option<&SharedPath>,
     shm_size: Option<u64>, global: &GlobalOptions,
     boxbuild: &BoxbuildOptions, build_options: &[String],
     runtime_container: &str
@@ -334,7 +401,7 @@ fn boxbuild_call(
     with virtiofsd. The size of /dev/shm in the runtime container
     is set to shm_size bytes, see shm_size()
     !*/
-    let mut call = podman_run(boxes_dir, boxes_config, true)?;
+    let mut call = podman_run(boxes_dir, boxes_config, signing_keys, true)?;
     if let Some(shm_size) = shm_size {
         call.arg(format!("--shm-size={shm_size}b"));
     }
@@ -356,6 +423,7 @@ fn boxbuild_call(
     call.arg(runtime_container)
         .args(global_args(global))
         .arg("system").arg("boxbuild")
+        .args(boxes_config_args(boxes_config))
         .args(boxbuild_args(
             boxbuild, shared_path.map(|shared_path| &*shared_path.target)
         ))
@@ -915,7 +983,7 @@ mod tests {
         };
         let call = boxbuild_call(
             Path::new("/desc"), Path::new("/target"), Path::new("/boxes"),
-            None, Some(&shared_path), None, &global, &boxbuild,
+            None, None, Some(&shared_path), None, &global, &boxbuild,
             &build_options.options, "registry.example.com/box"
         ).unwrap();
         let args = call_args(&call);
@@ -939,7 +1007,7 @@ mod tests {
         // a path which cannot be expressed as podman volume
         assert!(boxbuild_call(
             Path::new("/de:sc"), Path::new("/target"), Path::new("/boxes"),
-            None, None, None, &global, &boxbuild, &[], "registry.example.com/box"
+            None, None, None, None, &global, &boxbuild, &[], "registry.example.com/box"
         ).is_none());
 
         // /dev/shm is sized for the virtiofs sharing backend
@@ -949,7 +1017,7 @@ mod tests {
         ]);
         let call = boxbuild_call(
             Path::new("/desc"), Path::new("/target"), Path::new("/boxes"),
-            None, None, Some(8589934592), &global, &boxbuild, &[],
+            None, None, None, Some(8589934592), &global, &boxbuild, &[],
             "registry.example.com/box"
         ).unwrap();
         let args = call_args(&call);
@@ -981,13 +1049,13 @@ mod tests {
     #[test]
     fn test_boxes_config_volume() {
         let boxes_config_volume =
-            "/host/boxes.yml:/etc/kiwi_boxed_plugin.yml:ro".to_string();
+            "/host/boxes.yml:/etc/kiwi_boxconfig.yml:ro".to_string();
         let (global, boxbuild, _) = parse(&["--box", "leap", "kiwi"]);
 
         // no boxes config is shared by default
         let call = boxbuild_call(
             Path::new("/desc"), Path::new("/target"), Path::new("/boxes"),
-            None, None, None, &global, &boxbuild, &[],
+            None, None, None, None, &global, &boxbuild, &[],
             "registry.example.com/box"
         ).unwrap();
         assert!(! call_args(&call).iter().any(
@@ -997,27 +1065,98 @@ mod tests {
         // the boxes config is shared read-only for the build
         let call = boxbuild_call(
             Path::new("/desc"), Path::new("/target"), Path::new("/boxes"),
-            Some(Path::new("/host/boxes.yml")), None, None, &global,
-            &boxbuild, &[], "registry.example.com/box"
+            Some(Path::new("/host/boxes.yml")), None, None, None,
+            &global, &boxbuild, &[], "registry.example.com/box"
         ).unwrap();
         let args = call_args(&call);
         let index = args.iter().position(
             |arg| arg == &boxes_config_volume
         ).unwrap();
         assert_eq!(args[index - 1], "--volume");
+        // and selected by option, kiwi does not look it up
+        assert!(args.ends_with(&strings(&[
+            "registry.example.com/box", "system", "boxbuild",
+            "--box-config", "/etc/kiwi_boxconfig.yml", "--box", "leap",
+            "kiwi", "--description", "/description",
+            "--target-dir", "/result"
+        ])));
 
         // and for listing the boxes, which are read from it
         let call = list_boxes_call(
             Path::new("/boxes"), Some(Path::new("/host/boxes.yml")),
             &global, "registry.example.com/box"
         ).unwrap();
-        assert!(call_args(&call).contains(&boxes_config_volume));
+        let args = call_args(&call);
+        assert!(args.contains(&boxes_config_volume));
+        assert!(args.ends_with(&strings(&[
+            "registry.example.com/box", "system", "boxbuild",
+            "--box-config", "/etc/kiwi_boxconfig.yml", "--list-boxes"
+        ])));
+
+        // without a keyring next to it, none is shared
+        assert!(! args.iter().any(
+            |arg| arg.contains(defaults::KIWI_BOXES_KEYRING_FILE)
+        ));
 
         // a path which cannot be expressed as podman volume
         assert!(list_boxes_call(
             Path::new("/boxes"), Some(Path::new("/host/bo:xes.yml")),
             &global, "registry.example.com/box"
         ).is_none());
+    }
+
+    #[test]
+    fn test_signing_keys_volume() {
+        let (global, boxbuild, _) = parse(&["--box", "leap", "kiwi"]);
+        let call = boxbuild_call(
+            Path::new("/desc"), Path::new("/target"), Path::new("/boxes"),
+            Some(Path::new("/stage/kiwi_boxconfig.yml")),
+            Some(Path::new("/stage/signing_keys")), None, None, &global,
+            &boxbuild, &[], "registry.example.com/box"
+        ).unwrap();
+        // the staged signing keys are shared read-only to the
+        // location the staged boxes config refers to them
+        let args = call_args(&call);
+        let index = args.iter().position(
+            |arg| arg == "/stage/signing_keys:/etc/kiwi_boxconfig.signing_keys:ro"
+        ).unwrap();
+        assert_eq!(args[index - 1], "--volume");
+        assert!(args.contains(
+            &"/stage/kiwi_boxconfig.yml:/etc/kiwi_boxconfig.yml:ro".to_string()
+        ));
+
+        // a path which cannot be expressed as podman volume
+        assert!(boxbuild_call(
+            Path::new("/desc"), Path::new("/target"), Path::new("/boxes"),
+            Some(Path::new("/stage/kiwi_boxconfig.yml")),
+            Some(Path::new("/st:age/signing_keys")), None, None, &global,
+            &boxbuild, &[], "registry.example.com/box"
+        ).is_none());
+    }
+
+    #[test]
+    fn test_boxes_keyring_volume() {
+        let tmp_dir = TestDir::new();
+        let boxes_config = tmp_dir.path().join("my_boxes.yml");
+        let keyring = tmp_dir.path().join("my_boxes.gpg");
+        fs::write(&boxes_config, "").unwrap();
+        fs::write(&keyring, "").unwrap();
+        let (global, _, _) = parse(&["--list-boxes"]);
+
+        // the keyring of the boxes config is shared read-only to
+        // the location of the keyring of the mounted boxes config
+        let call = list_boxes_call(
+            Path::new("/boxes"), Some(&boxes_config), &global,
+            "registry.example.com/box"
+        ).unwrap();
+        let args = call_args(&call);
+        let keyring_volume = format!(
+            "{}:/etc/kiwi_boxconfig.gpg:ro", keyring.to_string_lossy()
+        );
+        let index = args.iter().position(
+            |arg| arg == &keyring_volume
+        ).unwrap();
+        assert_eq!(args[index - 1], "--volume");
     }
 
     #[test]

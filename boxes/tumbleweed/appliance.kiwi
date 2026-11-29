@@ -62,6 +62,7 @@
         <package name="plymouth-scripts"/>
         <package name="timezone"/>
         <package name="systemd"/>
+        <package name="util-linux-systemd"/>
         <package name="lvm2"/>
         <package name="xfsprogs"/>
         <package name="e2fsprogs"/>

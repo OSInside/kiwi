@@ -18,6 +18,15 @@ class TestBoxContainerBuild:
     def setup_method(self, cls, mock_BoxDownload):
         self.setup()
 
+    @patch('kiwi.boxbuild.box_container_build.BoxDownload')
+    def test_custom_config_file(self, mock_BoxDownload):
+        BoxContainerBuild(
+            boxname='suse', arch='x86_64', config_file='my_boxes.yml'
+        )
+        mock_BoxDownload.assert_called_once_with(
+            'suse', 'x86_64', 'my_boxes.yml'
+        )
+
     @patch('os.path.exists')
     @patch('os.environ')
     @patch('os.system')

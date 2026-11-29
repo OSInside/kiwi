@@ -33,16 +33,21 @@ class BoxesConfig:
     """
     **Implements reading of the boxes config file:**
 
-    kiwi_boxed_plugin.yml
+    kiwi_boxconfig.yml
 
     The KIWI box configuration file is a yaml formatted file
     containing information about available virtual disk images
     and containers usable as build boxes
+
+    :param str config_file:
+        path to the boxes config file, by default the config
+        file provided by kiwi is used, see
+        BoxBuildDefaults.get_box_config_file
     """
 
-    def __init__(self) -> None:
+    def __init__(self, config_file: str = '') -> None:
         self.config_data = {}
-        config_file = BoxBuildDefaults.get_box_config_file()
+        config_file = config_file or BoxBuildDefaults.get_box_config_file()
         log.info('Reading boxes config file: {0}'.format(config_file))
         try:
             with open(config_file, 'r') as config:
