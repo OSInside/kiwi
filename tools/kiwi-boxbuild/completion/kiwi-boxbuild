@@ -8,7 +8,7 @@
 # shellcheck shell=bash
 
 # Boxes provided by the kiwi boxes configuration
-_kiwi_boxbuild_boxes="fedora leap staging tumbleweed ubuntu universal"
+_kiwi_boxbuild_boxes="fedora leap tumbleweed ubuntu universal"
 
 # kiwi-boxbuild options before the kiwi subcommand
 _kiwi_boxbuild_value_options="
