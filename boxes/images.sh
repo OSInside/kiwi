@@ -288,6 +288,26 @@ function install_kiwi_from_git {
         tar -C / -xf - --no-overwrite-dir --keep-directory-symlink
 }
 
+function print_kiwi_git_summary {
+    # """
+    # Print the version and git branch of the KIWI installed
+    # by install_kiwi_from_git
+    # """
+    local source_dir=/var/tmp/kiwi-git
+    local version
+    local branch
+    declare kiwi_git_branch=${kiwi_git_branch}
+    version=$(
+        cd / && python3 -I -c \
+        'from kiwi.version import __version__; print(__version__)'
+    )
+    # without a requested branch the default branch of the repo is used
+    branch=${kiwi_git_branch:-$(
+        git -C "${source_dir}" rev-parse --abbrev-ref HEAD
+    )}
+    echo "Using KIWI version ${version} from git branch ${branch}"
+}
+
 function finish {
     if ! grep -q kiwi-no-halt "$(get_cmdline_file)"; then
         if ! is_container; then
@@ -357,8 +377,18 @@ if [ -n "${kiwi_version}" ]; then
         exit 1
     fi
 elif [ -n "${kiwi_git_repo}" ]; then
-    if ! install_kiwi_from_git; then
-        exit 1
+    if is_debug; then
+        if ! install_kiwi_from_git; then
+            exit 1
+        fi
+    else
+        # show the output of the installation only on failure,
+        # otherwise a summary of the KIWI version in use
+        if ! install_kiwi_from_git &>/var/tmp/kiwi-git.log; then
+            cat /var/tmp/kiwi-git.log
+            exit 1
+        fi
+        print_kiwi_git_summary
     fi
 fi
 
