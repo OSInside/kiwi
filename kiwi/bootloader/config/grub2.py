@@ -1719,6 +1719,17 @@ class BootLoaderConfigGrub2(BootLoaderConfigBase):
         theme_dir = Defaults.get_grub_path(
             lookup_path, 'themes/' + self.theme, raise_on_error=False
         )
+        # some theme packages install the theme to the boot directory,
+        # e.g grub2-breeze-theme on Fedora to /boot/grub2/themes/breeze
+        lookup_boot_theme_dir = os.sep.join(
+            [
+                lookup_path,
+                'boot',
+                self.boot_directory_name,
+                'themes',
+                self.theme,
+            ]
+        )
         boot_theme_background_file = self._find_theme_background_file(
             lookup_path
         )
@@ -1749,6 +1760,14 @@ class BootLoaderConfigGrub2(BootLoaderConfigBase):
                         os.sep.join([boot_theme_dir, self.theme]),
                     ]
                 )
+        elif os.path.isdir(lookup_boot_theme_dir):
+            # sync theme data from the boot path of the lookup path,
+            # unless the lookup path is the boot directory itself
+            if os.path.realpath(lookup_boot_theme_dir) != os.path.realpath(
+                os.sep.join([boot_theme_dir, self.theme])
+            ):
+                data = DataSync(lookup_boot_theme_dir, boot_theme_dir)
+                data.sync_data(options=['-a'])
         elif boot_theme_background_file:
             # assume all theme data is in the directory of the
             # background file and just sync that directory to the
