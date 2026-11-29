@@ -291,7 +291,14 @@ function install_kiwi_from_git {
 function finish {
     if ! grep -q kiwi-no-halt "$(get_cmdline_file)"; then
         if ! is_container; then
-            halt -p
+            # systemctl poweroff asks logind first to set the wall
+            # message and to power off, before it falls back to the
+            # service manager. logind is masked in the boxes, which
+            # causes error messages on the console. Thus start the
+            # poweroff target directly, which is what the fallback
+            # does, see man systemctl
+            systemctl start poweroff.target \
+                --job-mode=replace-irreversibly --no-block
         else
             reboot -f
         fi
