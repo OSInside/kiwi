@@ -43,6 +43,9 @@ class TestRootBind:
         self.bind_root.mount_stack = [self.mount_manager]
         self.bind_root.dir_stack = ['/mountpoint']
 
+        # stub the journal of the host
+        self.bind_root.shared_journal = Mock()
+
         self.runtime_config = Mock()
         self.shasum = self.runtime_config.get_checksum_handler.return_value
         self.bind_root.runtime_config = self.runtime_config
@@ -106,12 +109,31 @@ class TestRootBind:
             call(device='/proc', mountpoint='root-dir/proc'),
         ]
         assert shared_mount.bind_mount.call_args_list == [call(), call()]
+        self.bind_root.shared_journal.mount.assert_called_once_with(
+            create_mountpoint=True
+        )
+
+    @patch('kiwi.system.root_bind.os.path.exists')
+    @patch('kiwi.system.root_bind.MountManager')
+    def test_mount_kernel_file_systems_delta_root(
+        self, mock_mount, mock_exists
+    ):
+        mock_exists.return_value = True
+        self.bind_root.mount_kernel_file_systems(delta_root=True)
+        assert mock_mount.call_args_list == [
+            call(device='/proc', mountpoint='root-dir/proc'),
+        ]
+        # no mount point for the journal is created in a delta root
+        self.bind_root.shared_journal.mount.assert_called_once_with(
+            create_mountpoint=False
+        )
 
     @patch('kiwi.system.root_bind.MountManager')
     def test_umount_kernel_file_systems(self, mock_mount):
         self.mount_manager.device = '/proc'
         self.mount_manager.is_mounted = Mock(return_value=True)
         assert self.bind_root.umount_kernel_file_systems() is None
+        self.bind_root.shared_journal.umount.assert_called_once_with()
         self.mount_manager.umount_lazy.assert_called_once_with()
         assert self.bind_root.mount_stack == []
 
@@ -238,6 +260,7 @@ class TestRootBind:
         mock_islink.return_value = True
         with self._caplog.at_level(logging.WARNING):
             assert self.bind_root.cleanup() is None
+            self.bind_root.shared_journal.umount.assert_called_once_with()
             self.mount_manager.umount_lazy.assert_called_once_with()
             mock_remove_hierarchy.assert_called_once_with(
                 root='root-dir', path='/mountpoint'
