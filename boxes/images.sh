@@ -78,7 +78,9 @@ function wait_network {
     local sleep_timeout=2
     local retry_count=5
     local check=0
-    echo "Waiting for link up on lan0..."
+    if is_debug; then
+        echo "Waiting for link up on lan0..."
+    fi
     while true;do
         if ip link ls lan0 | grep -qi "state UP"; then
             # interface link is up
@@ -88,7 +90,9 @@ function wait_network {
             # interface link did not came up
             exit 1
         fi
-        echo "Waiting for link up on lan0..."
+        if is_debug; then
+            echo "Waiting for link up on lan0..."
+        fi
         check=$((check + 1))
         sleep "${sleep_timeout}"
     done
@@ -294,8 +298,12 @@ function finish {
     fi
 }
 
+function is_debug {
+    grep -q kiwi-no-halt "$(get_cmdline_file)"
+}
+
 # main
-if grep -q kiwi-no-halt "$(get_cmdline_file)"; then
+if is_debug; then
     # trace the script in debug mode only, see boxbuild --box-debug,
     # such that the console shows the output of the build
     set -x
