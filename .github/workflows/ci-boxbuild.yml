@@ -1,0 +1,51 @@
+name: CI-BoxBuild
+
+on:
+  workflow_dispatch:
+    inputs:
+      description:
+        description: Image description in the kiwi repository
+        default: build-tests/x86/tumbleweed/test-image-tbz
+      box:
+        description: Box to build in
+        default: tumbleweed
+      profile:
+        description: Comma separated list of profiles
+        default: ''
+      type:
+        description: Image type
+        default: ''
+      repo:
+        description: >
+          Repository to build from, replaces the obsrepositories of
+          the build tests
+        default: https://download.opensuse.org/tumbleweed/repo/oss
+
+permissions:
+  contents: read
+
+jobs:
+  boxbuild:
+    name: Build image in a box
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        uses: ./.github/actions/kiwi-boxbuild
+        with:
+          description: ${{ inputs.description }}
+          box: ${{ inputs.box }}
+          profile: ${{ inputs.profile }}
+          type: ${{ inputs.type }}
+          # build with the kiwi version of the branch the workflow runs for
+          boxbuild-options: >-
+            --kiwi-git ${{ github.server_url }}/${{ github.repository }}/tree/${{ github.ref_name }}
+          build-options: --set-repo ${{ inputs.repo }}
+      - name: Upload build results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiwi-boxbuild-result
+          path: kiwi-result
+          if-no-files-found: ignore
