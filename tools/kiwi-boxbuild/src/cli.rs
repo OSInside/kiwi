@@ -124,10 +124,8 @@ pub struct GlobalOptions {
 /// build in a box container, as the runtime container does not
 /// provide podman, the sshfs sharing backend, as the runtime
 /// container does not provide sshfs and the box cannot connect
-/// to the host through ssh, the selection of the default 9p
-/// sharing backend, and the selection of a box for a foreign
-/// architecture, as the runtime container only provides QEMU
-/// for the host architecture
+/// to the host through ssh, and the selection of the default 9p
+/// sharing backend
 #[derive(Args, Debug)]
 #[clap(next_help_heading = "Boxbuild options")]
 pub struct BoxbuildOptions {
@@ -226,6 +224,24 @@ pub struct BoxbuildOptions {
     /// type is used
     #[clap(long, value_name = "QEMU_CPU")]
     pub cpu: Option<String>,
+
+    /// Select the box for the x86_64 architecture. The box
+    /// architecture is also the target architecture of the
+    /// image. By default the host architecture is used
+    #[clap(long = "x86_64", group = "arch")]
+    pub x86_64: bool,
+
+    /// Select the box for the aarch64 architecture, see --x86_64
+    #[clap(long = "aarch64", group = "arch")]
+    pub aarch64: bool,
+
+    /// Select the box for the s390x architecture, see --x86_64
+    #[clap(long = "s390x", group = "arch")]
+    pub s390x: bool,
+
+    /// Select the box for the ppc64le architecture, see --x86_64
+    #[clap(long = "ppc64le", group = "arch")]
+    pub ppc64le: bool,
 }
 
 pub fn translate_separator(mut args: Vec<OsString>) -> Vec<OsString> {
@@ -308,6 +324,31 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_arch() {
+        let cli = Cli::try_parse_from([
+            "kiwi-boxbuild", "--box", "leap"
+        ]).unwrap();
+        assert!(
+            ! cli.boxbuild.x86_64 && ! cli.boxbuild.aarch64
+            && ! cli.boxbuild.s390x && ! cli.boxbuild.ppc64le
+        );
+        for (option, selected) in [
+            ("--x86_64", [true, false, false, false]),
+            ("--aarch64", [false, true, false, false]),
+            ("--s390x", [false, false, true, false]),
+            ("--ppc64le", [false, false, false, true]),
+        ] {
+            let cli = Cli::try_parse_from([
+                "kiwi-boxbuild", "--box", "leap", option
+            ]).unwrap();
+            assert_eq!([
+                cli.boxbuild.x86_64, cli.boxbuild.aarch64,
+                cli.boxbuild.s390x, cli.boxbuild.ppc64le
+            ], selected, "{option}");
+        }
+    }
+
+    #[test]
     fn test_parse_box_config() {
         let cli = Cli::try_parse_from([
             "kiwi-boxbuild", "--list-boxes"
@@ -338,8 +379,9 @@ mod tests {
             &["kiwi-boxbuild", "--box", "leap", "--9p-sharing"][..],
             &["kiwi-boxbuild", "--box", "leap", "--ssh-key", "id"][..],
             &["kiwi-boxbuild", "--box", "leap", "--ssh-port", "22"][..],
-            &["kiwi-boxbuild", "--box", "leap", "--x86_64"][..],
-            &["kiwi-boxbuild", "--box", "leap", "--aarch64"][..],
+            // only one box architecture can be selected
+            &["kiwi-boxbuild", "--box", "leap", "--x86_64", "--aarch64"][..],
+            &["kiwi-boxbuild", "--box", "leap", "--s390x", "--ppc64le"][..],
         ] {
             assert!(Cli::try_parse_from(args).is_err(), "{:?}", args);
         }

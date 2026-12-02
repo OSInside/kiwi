@@ -43,6 +43,15 @@
         <!-- recommended by kiwi-systemdeps-boxbuild, required for
              the virtiofs sharing backend of kiwi-boxbuild -->
         <package name="virtiofsd"/>
+        <!-- QEMU system emulators for all box architectures, the
+             qemu package required by kiwi-systemdeps-boxbuild only
+             provides the emulator for the host architecture. They
+             allow to select a box for a foreign architecture with
+             kiwi-boxbuild, e.g with the aarch64 option -->
+        <package name="qemu-x86" arch="x86_64,aarch64"/>
+        <package name="qemu-arm" arch="x86_64,aarch64"/>
+        <package name="qemu-s390x" arch="x86_64,aarch64,ppc64le,s390x"/>
+        <package name="qemu-ppc" arch="x86_64,aarch64,ppc64le"/>
     </packages>
     <packages type="bootstrap">
         <package name="gawk"/>

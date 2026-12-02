@@ -83,10 +83,10 @@ The available boxes are listed with:
      universal   x86_64, aarch64, s390x, ppc64le  8096M   4     hvc0
 
 The list is read from the `boxbuild --list-boxes` output in the runtime
-container. As the runtime container only provides QEMU for the host
-architecture, a box is only usable if it is provided for the host
-architecture. Boxes which are not provided for it are named below the
-list.
+container. By default, the box is selected for the host architecture.
+Boxes which are not provided for it are named below the list, they can
+only be used emulated with an architecture option, see
+`Supported boxbuild options`_.
 
 When called, `kiwi-boxbuild` performs the following steps:
 
@@ -126,10 +126,15 @@ container:
   The `9p` backend is used by default, if `--virtiofs-sharing` is
   not specified.
 
-``--x86_64``, ``--aarch64``
-  The runtime container only provides QEMU for the architecture of
-  the build host. `kiwi-boxbuild` always selects the box for the
-  host architecture.
+The architecture options ``--x86_64``, ``--aarch64``, ``--s390x`` and
+``--ppc64le`` select the box and the target architecture of the image,
+by default the host architecture is used. Only one of them can be
+specified. The runtime container provides the QEMU system emulators
+for these architectures. A box for another architecture than the one
+of the build host is emulated, it cannot use KVM and has to be started
+with `--no-accel`, which is very slow.
+Depending on the architecture, QEMU also requires `--machine`, for
+example `--machine virt` for `aarch64`.
 
 Sharing a host path with the box
 --------------------------------

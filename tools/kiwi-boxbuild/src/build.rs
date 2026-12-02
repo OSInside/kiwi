@@ -487,6 +487,10 @@ pub(crate) fn boxbuild_args(
         ("--no-snapshot", boxbuild.no_snapshot),
         ("--no-accel", boxbuild.no_accel),
         ("--virtiofs-sharing", boxbuild.virtiofs_sharing),
+        ("--x86_64", boxbuild.x86_64),
+        ("--aarch64", boxbuild.aarch64),
+        ("--s390x", boxbuild.s390x),
+        ("--ppc64le", boxbuild.ppc64le),
     ] {
         if set {
             args.push(option.to_string());
@@ -967,6 +971,15 @@ mod tests {
             "--box", "leap",
             "--kiwi-git", "https://github.com/OSInside/kiwi/tree/main"
         ]);
+        // the selected box architecture is passed along
+        for option in ["--x86_64", "--aarch64", "--s390x", "--ppc64le"] {
+            let (_, boxbuild, _) = parse(&[
+                "--box", "leap", option, "--no-accel", "--machine", "virt"
+            ]);
+            assert_eq!(boxbuild_args(&boxbuild, None), [
+                "--box", "leap", "--machine", "virt", "--no-accel", option
+            ]);
+        }
     }
 
     #[test]

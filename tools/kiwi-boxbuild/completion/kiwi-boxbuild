@@ -18,7 +18,8 @@ _kiwi_boxbuild_value_options="
 "
 _kiwi_boxbuild_flag_options="
     --debug --list-boxes --box-debug --no-update-check --no-snapshot
-    --no-accel --virtiofs-sharing --help --version
+    --no-accel --virtiofs-sharing --x86_64 --aarch64 --s390x --ppc64le
+    --help --version
 "
 
 # Options of the kiwi-ng system build command after the kiwi subcommand
