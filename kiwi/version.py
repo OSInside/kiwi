@@ -19,5 +19,5 @@
 Global version information used in kiwi and the package
 """
 
-__version__ = '11.1.26'
+__version__ = '11.1.27'
 __githash__ = '$Format:%H$'
