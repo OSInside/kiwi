@@ -76,10 +76,13 @@ command does nothing.
        configuration and keyring that come with {kiwi}.
    * - ``--container``
      - Build in a container instead of a virtual machine. The virtual
-       machine options have no effect.
-   * - ``--x86_64``, ``--aarch64``
+       machine options have no effect. The box container always runs
+       for the host architecture, the architecture options are not
+       supported with ``--container``.
+   * - ``--x86_64``, ``--aarch64``, ``--s390x``, ``--ppc64le``
      - The architecture of the box and the image. Default: the host
-       architecture. ``--x86_64`` takes precedence.
+       architecture. The options take precedence in the given order.
+       Not supported with ``--container``.
    * - ``--kiwi-version <version>``
      - Install this {kiwi} version from PyPI in the box. Mutually exclusive
        with ``--kiwi-git``.

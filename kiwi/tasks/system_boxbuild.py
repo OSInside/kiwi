@@ -64,9 +64,14 @@ class SystemBoxbuildTask(CliTask):
             shared_path = self.command_args.get('--shared-path')
 
             if self.command_args.get('--container'):
+                if self._get_box_arch():
+                    raise KiwiBoxBuildError(
+                        'Architecture selection is not supported in '
+                        'container mode, the box container always runs '
+                        'for the host architecture'
+                    )
                 box_container_build = BoxContainerBuild(
                     boxname=self.command_args['--box'],
-                    arch=self._get_box_arch(),
                     config_file=config_file,
                 )
                 with log.step(
@@ -175,6 +180,10 @@ class SystemBoxbuildTask(CliTask):
             box_arch = 'x86_64'
         elif self.command_args.get('--aarch64'):
             box_arch = 'aarch64'
+        elif self.command_args.get('--s390x'):
+            box_arch = 's390x'
+        elif self.command_args.get('--ppc64le'):
+            box_arch = 'ppc64le'
         return box_arch
 
     def _get_sharing_backend(self) -> str:

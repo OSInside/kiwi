@@ -176,6 +176,11 @@ container:
    In addition, containers also share the kiwi cache from
    `/var/cache/kiwi` with the host for better performance.
 
+The box container always runs for the architecture of the host.
+Selecting another architecture, for example with `--aarch64`, is
+not supported in container mode. To build for another architecture,
+use the virtual machine mode.
+
 .. warning::
 
    For building in a container, several runtime constraints

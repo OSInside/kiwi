@@ -17,7 +17,6 @@
 #
 import os
 import logging
-import platform
 from tempfile import NamedTemporaryFile
 from typing import List, Optional
 
@@ -40,16 +39,12 @@ class BoxContainerBuild:
     the podman container engine
 
     :param str boxname: name of the box from kiwi_boxconfig.yml
-    :param str arch: arch name for box
     :param str config_file: path to the boxes config file
     """
 
-    def __init__(
-        self, boxname: str, arch: str = '', config_file: str = ''
-    ) -> None:
+    def __init__(self, boxname: str, config_file: str = '') -> None:
         self.kiwi_cache = f'/{Defaults.get_shared_cache_location()}'
-        self.arch = arch or platform.machine()
-        self.box = BoxDownload(boxname, arch, config_file)
+        self.box = BoxDownload(boxname, config_file=config_file)
         self.kiwi_exit: Optional[int] = None
 
     def run(
