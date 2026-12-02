@@ -86,6 +86,23 @@ def dont_use_proxy_setup_from_host(
 
 
 @pytest.fixture(autouse=True)
+def dont_use_source_date_epoch_from_host(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """kiwi changes its behavior for reproducible builds if the
+    SOURCE_DATE_EPOCH environment variable is set, e.g. it adds
+    options to the called tools and checks their versions. Package
+    builds, e.g. the Debian package build, set SOURCE_DATE_EPOCH,
+    which leaks into the test environment and breaks the tests which
+    assert on the tool calls. This fixture removes SOURCE_DATE_EPOCH.
+    Tests for the reproducible build behavior set SOURCE_DATE_EPOCH
+    themselves.
+
+    """
+    monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def restore_process_state() -> Iterator[None]:
     """Tests set the command line arguments in sys.argv, and the code
     under test sets environment variables, e.g GRUB_DISABLE_OS_PROBER
