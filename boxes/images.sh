@@ -152,8 +152,23 @@ function import_box_overlay_files {
     # Also make sure there is .gnupg directory for the root
     # user created
     # """
-    if [ -d /description/boxroot ];then
-        rsync -zav /description/boxroot/ /
+    local overlay_dir=/description/boxroot
+    local log_file=/var/tmp/boxroot.log
+    local files
+    if [ -d "${overlay_dir}" ];then
+        if is_debug; then
+            rsync -zav "${overlay_dir}/" / || return 1
+        # show the output of the import only on failure, otherwise
+        # a summary. rsync names every transferred file and directory,
+        # the names of directories end with a slash
+        elif rsync -a --out-format='%n' "${overlay_dir}/" / &>"${log_file}"
+        then
+            files=$(grep -cv '/$' "${log_file}")
+            echo "Imported ${files} files from the boxroot overlay tree"
+        else
+            cat "${log_file}"
+            return 1
+        fi
     fi
     # make sure it's possible to create a GPG keyring
     # used for apt repo keys as an example
@@ -364,13 +379,16 @@ if ! is_container; then
     fi
 fi
 
-import_box_overlay_files
+# Mark the build as failed until run_build reports otherwise, so a
+# failed boxroot overlay import or KIWI installation below is not
+# reported as successful build
+echo 1 > /bundle/result.code
+
+if ! import_box_overlay_files; then
+    exit 1
+fi
 
 import_box_environment
-
-# Mark the build as failed until run_build reports otherwise, so a
-# failed KIWI installation below is not reported as successful build
-echo 1 > /bundle/result.code
 
 if [ -n "${kiwi_version}" ]; then
     if ! pip3 install --break-system-packages kiwi=="${kiwi_version}"; then
