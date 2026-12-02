@@ -14,7 +14,7 @@ jobs:
         python-version: ["3.11"]
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - name: Python${{ matrix.python-version }}
       uses: actions/setup-python@v5
       with:
