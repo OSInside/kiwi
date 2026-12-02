@@ -122,8 +122,21 @@ class TestSystemBoxbuildTask:
         self.task.command_args['--container'] = True
         self.task.process()
         mock_BoxContainerBuild.assert_called_once_with(
-            boxname='universal', arch='', config_file='my_boxes.yml'
+            boxname='universal', config_file='my_boxes.yml'
         )
+
+    @patch('kiwi.tasks.system_boxbuild.BoxContainerBuild')
+    def test_process_system_boxbuild_container_with_arch(
+        self, mock_BoxContainerBuild
+    ):
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--box'] = 'universal'
+        self.task.command_args['--container'] = True
+        self.task.command_args['--aarch64'] = True
+        with raises(KiwiBoxBuildError):
+            self.task.process()
+        assert not mock_BoxContainerBuild.called
 
     @patch('kiwi.tasks.system_boxbuild.BoxContainerBuild')
     def test_process_system_boxbuild_container(self, mock_BoxContainerBuild):
@@ -135,7 +148,7 @@ class TestSystemBoxbuildTask:
         mock_BoxContainerBuild.return_value = box_containerbuild
         self.task.process()
         mock_BoxContainerBuild.assert_called_once_with(
-            boxname='universal', arch='', config_file=''
+            boxname='universal', config_file=''
         )
         box_containerbuild.run.assert_called_once_with(
             [
@@ -332,6 +345,26 @@ class TestSystemBoxbuildTask:
             accel=True,
             config_file='',
         )
+
+    @patch('kiwi.tasks.system_boxbuild.BoxBuild')
+    def test_process_system_boxbuild_for_s390x(self, mock_BoxBuild):
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--box'] = 'universal'
+        self.task.command_args['--s390x'] = True
+        mock_BoxBuild.return_value = Mock()
+        self.task.process()
+        assert mock_BoxBuild.call_args.kwargs['arch'] == 's390x'
+
+    @patch('kiwi.tasks.system_boxbuild.BoxBuild')
+    def test_process_system_boxbuild_for_ppc64le(self, mock_BoxBuild):
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--box'] = 'universal'
+        self.task.command_args['--ppc64le'] = True
+        mock_BoxBuild.return_value = Mock()
+        self.task.process()
+        assert mock_BoxBuild.call_args.kwargs['arch'] == 'ppc64le'
 
     @patch('kiwi.tasks.system_boxbuild.BoxBuild')
     def test_process_system_boxbuild_with_sharing_backend(self, mock_BoxBuild):

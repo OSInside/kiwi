@@ -1244,7 +1244,9 @@ class Cli:
             typer.Option(
                 '--container',
                 help='Build in container instead of a VM. Options related to '
-                'building in a VM will have no effect.',
+                'building in a VM will have no effect. The container runs '
+                'for the host architecture, selecting a box architecture '
+                'is not supported in container mode.',
             ),
         ] = False,
         kiwi_version: Annotated[
@@ -1378,6 +1380,28 @@ class Cli:
                 'for the image build with that box.',
             ),
         ] = False,
+        s390x: Annotated[
+            Optional[bool],
+            typer.Option(
+                '--s390x',
+                help='Select box for the s390x architecture. If no '
+                'architecture is selected the host architecture is '
+                'used for selecting the box. The selected box '
+                'architecture also specifies the target architecture '
+                'for the image build with that box.',
+            ),
+        ] = False,
+        ppc64le: Annotated[
+            Optional[bool],
+            typer.Option(
+                '--ppc64le',
+                help='Select box for the ppc64le architecture. If no '
+                'architecture is selected the host architecture is '
+                'used for selecting the box. The selected box '
+                'architecture also specifies the target architecture '
+                'for the image build with that box.',
+            ),
+        ] = False,
         machine: Annotated[
             Optional[str],
             typer.Option(
@@ -1425,6 +1449,8 @@ class Cli:
             '--ssh-port': f'{ssh_port}',
             '--x86_64': x86_64,
             '--aarch64': aarch64,
+            '--s390x': s390x,
+            '--ppc64le': ppc64le,
             '--machine': machine,
             '--cpu': cpu,
             'system_build': [],

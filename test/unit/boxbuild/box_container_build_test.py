@@ -12,7 +12,7 @@ class TestBoxContainerBuild:
         self.box = Mock()
         self.box.fetch_container.return_value = 'some'
         mock_BoxDownload.return_value = self.box
-        self.build = BoxContainerBuild(boxname='suse', arch='x86_64')
+        self.build = BoxContainerBuild(boxname='suse')
 
     @patch('kiwi.boxbuild.box_container_build.BoxDownload')
     def setup_method(self, cls, mock_BoxDownload):
@@ -20,11 +20,9 @@ class TestBoxContainerBuild:
 
     @patch('kiwi.boxbuild.box_container_build.BoxDownload')
     def test_custom_config_file(self, mock_BoxDownload):
-        BoxContainerBuild(
-            boxname='suse', arch='x86_64', config_file='my_boxes.yml'
-        )
+        BoxContainerBuild(boxname='suse', config_file='my_boxes.yml')
         mock_BoxDownload.assert_called_once_with(
-            'suse', 'x86_64', 'my_boxes.yml'
+            'suse', config_file='my_boxes.yml'
         )
 
     @patch('os.path.exists')
