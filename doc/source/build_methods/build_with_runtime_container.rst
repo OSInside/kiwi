@@ -215,6 +215,47 @@ The runtime configuration files are read in the same order as
 The runtime container is expected to provide `kiwi-ng` as its entry
 point, along with the requirements of the `boxbuild` command.
 
+.. _runtime_container_boxbuild_github:
+
+Building in a GitHub workflow
+-----------------------------
+
+The `kiwi-boxbuild` GitHub action builds an image in a GitHub workflow
+the same way as the `kiwi-boxbuild` command: it starts the runtime
+container with `podman` and builds the image in a box. The Linux runners
+provided by GitHub offer `podman` and KVM, nothing else has to be
+installed. The following workflow builds the image description in the
+:file:`image` directory of a repository:
+
+.. code:: yaml
+
+   jobs:
+     build:
+       runs-on: ubuntu-latest
+       steps:
+         - uses: actions/checkout@v7
+         - uses: OSInside/kiwi-boxbuild-action@v1
+           with:
+             description: image
+             box: tumbleweed
+             profile: Virtual
+             box-memory: 6G
+         - uses: actions/upload-artifact@v7
+           with:
+             name: image
+             path: kiwi-result
+
+The action is maintained and versioned independently of {kiwi} in the
+`kiwi-boxbuild-action <https://github.com/OSInside/kiwi-boxbuild-action>`__
+repository. Its documentation describes the inputs of the action, for
+example how to select a box for building, the profiles or the memory
+of the build box virtual machine, and its versioning.
+
+The `CI-BoxBuild` workflow of the {kiwi} repository uses the action to
+build one of the integration build tests with {kiwi} from the branch
+the workflow runs for. It is started manually from the Actions tab of
+the repository.
+
 .. _runtime_container_boxbuild_windows:
 
 Building on Windows 11
