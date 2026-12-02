@@ -3,9 +3,7 @@ name: CI-Publish-To-PyPI
 on:
   push:
     tags:
-      # kiwi release tags, not the major version tags of
-      # the kiwi-boxbuild action, e.g v1
-      - 'v*.*.*'
+      - '*'
 
 jobs:
   release:

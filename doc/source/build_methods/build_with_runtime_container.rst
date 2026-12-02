@@ -220,12 +220,11 @@ point, along with the requirements of the `boxbuild` command.
 Building in a GitHub workflow
 -----------------------------
 
-The {kiwi} repository provides the `kiwi-boxbuild` GitHub action,
-which builds an image in a GitHub workflow the same way as the
-`kiwi-boxbuild` command: it starts the runtime container with
-`podman` and builds the image in a box. The Linux runners provided
-by GitHub offer `podman` and KVM, nothing else has to be installed.
-The following workflow builds the image description in the
+The `kiwi-boxbuild` GitHub action builds an image in a GitHub workflow
+the same way as the `kiwi-boxbuild` command: it starts the runtime
+container with `podman` and builds the image in a box. The Linux runners
+provided by GitHub offer `podman` and KVM, nothing else has to be
+installed. The following workflow builds the image description in the
 :file:`image` directory of a repository:
 
 .. code:: yaml
@@ -235,7 +234,7 @@ The following workflow builds the image description in the
        runs-on: ubuntu-latest
        steps:
          - uses: actions/checkout@v4
-         - uses: OSInside/kiwi/.github/actions/kiwi-boxbuild@v1
+         - uses: OSInside/kiwi-boxbuild-action@v1
            with:
              description: image
              box: tumbleweed
@@ -246,70 +245,16 @@ The following workflow builds the image description in the
              name: image
              path: kiwi-result
 
-The action is versioned independently of {kiwi}. It is referred to
-by its major version tag, for example `v1` as in the example, which
-follows the compatible releases of that major version. To always use
-the same release, refer to the commit of the release instead of the
-tag. The major version tags have no dots and don't collide with the
-{kiwi} release tags, which are `vMAJOR.MINOR.PATCH`.
-
-The action accepts the following inputs:
-
-``description``
-  Path to the image description directory, required.
-
-``target-dir``
-  Directory for the build results, default: :file:`kiwi-result`.
-  The absolute path is provided as `target-dir` output of the action.
-
-``box``
-  Name of the box to build in, default: `tumbleweed`. The box must be
-  provided for the architecture of the runner.
-
-``profile``, ``type``
-  The profiles and the image type to build, passed along as the
-  {kiwi} `--profile` and `--type` options.
-
-``box-memory``, ``box-smp-cpus``
-  The memory and the number of CPUs of the box. The default memory of
-  the boxes, 8G, exceeds the memory of some runners.
-
-``boxbuild-options``
-  Further options for the `boxbuild` command, e.g
-  `--kiwi-git https://github.com/OSInside/kiwi/tree/main` to build
-  with {kiwi} from a git branch.
-
-``build-options``
-  Further options for the build command in the box, e.g
-  `--set-repo https://download.opensuse.org/tumbleweed/repo/oss`.
-
-``runtime-container``
-  The runtime container, default: the runtime container used by
-  `kiwi-boxbuild`.
-
-``cache-boxes``
-  Keep the downloaded box files in the GitHub actions cache, default:
-  `true`. The cache is renewed weekly, {kiwi} checks the box for updates
-  in any case.
-
-The build fails if the build in the box fails, or if the box did not
-run at all, for example because it could not be started. The build log
-of the box is shown in the workflow log and kept as :file:`result.log`
-in the target directory.
+The action is maintained and versioned independently of {kiwi} in the
+`kiwi-boxbuild-action <https://github.com/OSInside/kiwi-boxbuild-action>`__
+repository. Its documentation describes the inputs of the action, for
+example to select the box, the profiles or the memory of the box, and
+its versioning.
 
 The `CI-BoxBuild` workflow of the {kiwi} repository uses the action to
 build one of the integration build tests with {kiwi} from the branch
 the workflow runs for. It is started manually from the Actions tab of
 the repository.
-
-The version of the action is kept in the :file:`VERSION` file in the
-action directory. A release is made by changing the version there:
-when the change is merged to the main branch, the
-`CI-BoxBuild-Action-Release` workflow moves the tag of its major
-version to the release. Increase the major version for changes which
-are incompatible for users of the action, e.g. a removed or renamed
-input, which creates a new major version tag. Increase the minor
-version for new features and the patch version for fixes.
 
 .. _runtime_container_boxbuild_windows:
 

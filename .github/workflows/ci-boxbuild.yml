@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build image
-        uses: ./.github/actions/kiwi-boxbuild
+        uses: OSInside/kiwi-boxbuild-action@v1
         with:
           description: ${{ inputs.description }}
           box: ${{ inputs.box }}

@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: OSInside/kiwi/.github/actions/kiwi-boxbuild@add_boxbuild_github_action
+      - uses: OSInside/kiwi-boxbuild-action@v1
         with:
           description: build-tests/x86/leap/test-image-disk-simple
           build-options: "--ignore-repos --add-repo https://download.opensuse.org/distribution/leap/16.0/repo/oss"
