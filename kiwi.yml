@@ -16,16 +16,9 @@
 #  # Specify private key(s) used for signing operations
 #  verification_metadata_signing_key_file: /path/to/private.pem
 
-# Setup access options for the Open BuildService
-#obs:
-#  # Specify the URL of the Open BuildService download server
-#  download_url: http://download.opensuse.org/repositories
-#  # Specify the URL of the Open BuildService API server
-#  api_url: https://api.opensuse.org
-#  # Specify if the BuildService download server is public or private.
-#  # This information is used to verify if the request to populate
-#  # the repositories via the imageinclude attribute is possible
-#  public: true
+# The access options for the Open BuildService are part of the
+# config file of the kiwi-source-locator-obs-plugin, see
+# /usr/share/kiwi/plugins/kiwi-source-locator-obs-plugin.yml.example
 
 
 # Setup behaviour of the kiwi-boxbuild command

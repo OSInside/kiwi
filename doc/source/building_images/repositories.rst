@@ -98,7 +98,8 @@ locations:
      - The repository `$REPOSITORY` of the project `$PROJECT` on the Open
        Build Service. The default instance is `build.opensuse.org
        <https://build.opensuse.org>`_, it can be changed in the
-       :ref:`runtime configuration file <runtime_config>`. Repositories
+       :ref:`configuration file <plugin_config>` of the
+       `kiwi-source-locator-obs-plugin`. Repositories
        from different instances are not supported, use the URL of the
        repository instead.
    * - `obsrepositories:/`
@@ -107,3 +108,8 @@ locations:
        in the Open Build Service instead of in the image description.
    * - `dir:///path` or `file:///path`
      - A local directory or file on the build host.
+
+The `obs://` and `obsrepositories:/` locations are provided by the
+`kiwi-source-locator-obs-plugin` source locator plugin, which is installed
+along with the {kiwi} packages. Further locations can be added by source
+locator plugins, see :ref:`source_locator_plugins`.

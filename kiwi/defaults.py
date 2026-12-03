@@ -98,6 +98,9 @@ ETC_RUNTIME_CONFIG_FILE = '/etc/kiwi.yml'
 ETC_RUNTIME_CONFIG_DIR = '/etc/kiwi.yml.d'
 USR_RUNTIME_CONFIG_FILE = '/usr/share/kiwi/kiwi.yml'
 USR_RUNTIME_CONFIG_DIR = '/usr/share/kiwi/kiwi.yml.d'
+# directories of the plugin config files, see PluginConfig
+ETC_PLUGIN_CONFIG_DIR = '/etc/kiwi/plugins'
+USR_PLUGIN_CONFIG_DIR = '/usr/share/kiwi/plugins'
 PLATFORM_MACHINE = platform.machine()
 EFI_FAT_IMAGE_SIZE = 20
 # kernel flavor name of the kernels without flavor, see Kernel.is_flavor
@@ -316,30 +319,6 @@ class Defaults:
         :rtype: str
         """
         return '.buildenv'
-
-    @staticmethod
-    def get_obs_download_server_url() -> str:
-        """
-        Provides the default download server url hosting the public open
-        buildservice repositories
-
-        :return: url path
-
-        :rtype: str
-        """
-        return 'http://download.opensuse.org/repositories'
-
-    @staticmethod
-    def get_obs_api_server_url() -> str:
-        """
-        Provides the default API server url to access the
-        public open buildservice API
-
-        :return: url path
-
-        :rtype: str
-        """
-        return 'https://api.opensuse.org'
 
     @staticmethod
     def get_solvable_location() -> str:

@@ -1,0 +1,58 @@
+[tool.poetry]
+name = "kiwi-source-locator-obs-plugin"
+version = "11.1.28"
+description = "KIWI - Source locator plugin for the Open Build Service"
+license = "GPL-3.0-or-later"
+readme = "README.rst"
+homepage = "https://osinside.github.io/kiwi/"
+documentation = "https://osinside.github.io/kiwi/"
+repository = "https://github.com/OSInside/kiwi"
+
+authors = [
+   "Marcus Schäfer <marcus.schaefer@suse.com>",
+]
+maintainers = [
+   "Marcus Schäfer <marcus.schaefer@suse.com>",
+   "David Cassany Viladomat <dcassany@suse.com>",
+   "Neal Gompa <neal@gompa.dev>",
+   "Dan Čermák <dcermak@suse.com>",
+]
+keywords = ["kiwi", "appliance", "image", "open build service", "obs"]
+
+packages = [
+   { include = "kiwi_source_locator_obs_plugin"},
+]
+
+include = [
+   { path = "test", format = "sdist" },
+   { path = "setup.cfg", format = "sdist" },
+   { path = "kiwi-source-locator-obs-plugin.yml", format = "sdist" },
+]
+
+classifiers = [
+   # classifier: http://pypi.python.org/pypi?%3Aaction=list_classifiers
+   "Development Status :: 5 - Production/Stable",
+   "Intended Audience :: Developers",
+   "Operating System :: POSIX :: Linux",
+   "Topic :: System :: Operating System",
+]
+
+[tool.poetry.urls]
+"Bug Tracker" = "https://github.com/OSInside/kiwi/issues"
+
+[tool.poetry.dependencies]
+python = "^3.9"
+# The version of kiwi and of the plugin are kept in sync,
+# see .bumpversion.cfg of kiwi. kiwi requires the plugin
+# in turn, pip and poetry resolve the circular dependency
+kiwi = ">=11.1.28"
+requests = ">=2.25.0"
+
+[tool.poetry.plugins]
+[tool.poetry.plugins."kiwi.source_locators"]
+obs = "kiwi_source_locator_obs_plugin.obs:SourceLocatorObs"
+obsrepositories = "kiwi_source_locator_obs_plugin.obs:SourceLocatorObsRepositories"
+
+[build-system]
+requires = ["poetry-core>=1.2.0"]
+build-backend = "poetry.core.masonry.api"

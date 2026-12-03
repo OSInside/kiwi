@@ -21,13 +21,24 @@ build() {
   cd kiwi-${pkgver}
   make -C doc man
   python3 -m build --no-isolation --wheel
+  python3 -m build --no-isolation --wheel --outdir dist-plugins \
+    plugins/kiwi-source-locator-obs-plugin
 }
 
 package_python-kiwi(){
   depends=(python-typer python-simplejson python-lxml python-requests python-yaml python-cerberus python-rich grub qemu squashfs-tools gptfdisk pacman e2fsprogs xfsprogs btrfs-progs libisoburn lvm2 mtools parted multipath-tools rsync tar shadow screen kiwi-man-pages)
   optdepends=('gnupg: keyring creation for APT package manager' 'sequoia-sqv: boxbuild box signature verification' 'sshfs: boxbuild data sharing via sshfs' 'virtiofsd: boxbuild data sharing via virtiofs' 'podman: boxbuild in a container, stackbuild and stash')
+  # the source locator plugins are part of the python-kiwi package
+  provides+=(kiwi-source-locator-obs-plugin)
   cd kiwi-${pkgver}
   python3 -m installer --destdir "${pkgdir}/" dist/*.whl
+  for plugin in dist-plugins/*.whl; do
+    python3 -m installer --destdir "${pkgdir}/" "${plugin}"
+  done
+  install -d -m 755 "${pkgdir}/etc/kiwi/plugins"
+  install -Dm644 \
+    plugins/kiwi-source-locator-obs-plugin/kiwi-source-locator-obs-plugin.yml \
+    "${pkgdir}/usr/share/kiwi/plugins/kiwi-source-locator-obs-plugin.yml.example"
   ln -sr "${pkgdir}/usr/bin/kiwi-ng" "${pkgdir}/usr/bin/kiwi"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE" 
 }

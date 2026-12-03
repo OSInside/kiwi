@@ -22,13 +22,14 @@ from lxml import etree
 from urllib.parse import urlparse, ParseResult, quote
 from urllib.request import urlopen
 from urllib.request import Request
-import requests
 from uuid import uuid4
 from typing import Optional
 
 # project
 from kiwi.defaults import Defaults
 from kiwi.runtime_config import RuntimeConfig
+from kiwi.source_locator import SourceLocator
+from kiwi.source_locator.base import SourceLocatorBase
 
 from kiwi.exceptions import (
     KiwiUriStyleUnknown,
@@ -56,11 +57,12 @@ class Uri:
             * http:
             * https:
             * ftp:
-            * obs:
             * dir:
             * file:
-            * obsrepositories:
             * this:
+            Further resource types are handled by source locator
+            plugins, see SourceLocator, e.g obs: and obsrepositories:
+            by the kiwi-source-locator-obs-plugin
             The special this:// type resolve to the image description
             directory. The code to resolve this is not part of the Uri
             class because it has no state information about the image
@@ -70,10 +72,10 @@ class Uri:
             the path into a native dir:// URI which can be properly
             handled here.
         :param str repo_type:
-            repository type name, defaults to 'rpm-md' and is only
-            effectively used when building inside of the open
-            build service which maps local repositories to a
-            specific environment
+            repository type name, defaults to 'rpm-md'. The type
+            is passed along to the source locator plugins, e.g the
+            open build service maps local repositories to a specific
+            environment depending on the type
         :param str source_type:
             specify source type if the provided URI is a service.
             Currently only the metalink source type is handled
@@ -94,12 +96,10 @@ class Uri:
             'http': True,
             'https': True,
             'ftp': True,
-            'obs': True,
         }
         self.local_uri_type = {
             'dir': True,
             'file': True,
-            'obsrepositories': True,
         }
 
     def translate(self, check_build_environment: bool = True) -> str:
@@ -108,14 +108,15 @@ class Uri:
 
         Depending on the URI type the provided location needs to
         be adapted e.g updated by the service URL in case of an
-        open buildservice project name
+        open buildservice project name. URI types not handled by
+        kiwi itself are translated by their source locator plugin
 
         :raises KiwiUriStyleUnknown: if the uri scheme can't be detected, is
             unknown or it is inconsistent with the build environment
         :param bool check_build_environment: specify if the uri translation
-            should depend on the environment the build is called in. As of
-            today this only effects the translation result if the image
-            build happens inside of the Open Build Service
+            should depend on the environment the build is called in. It is
+            passed along to the source locator plugins, e.g the translation
+            of obs URIs depends on a build inside of the Open Build Service
 
         :return: translated repository location
 
@@ -125,29 +126,6 @@ class Uri:
         if not uri.scheme:
             raise KiwiUriStyleUnknown(
                 'URI scheme not detected {uri}'.format(uri=self.uri)
-            )
-        elif uri.scheme == 'obs':
-            if check_build_environment and Defaults.is_buildservice_worker():
-                return self._buildservice_path(
-                    name=''.join([uri.netloc, uri.path]).replace(':/', ':'),
-                    fragment=uri.fragment,
-                    urischeme=uri.scheme,
-                )
-            else:
-                return self._obs_project_download_link(
-                    ''.join([uri.netloc, uri.path]).replace(':/', ':')
-                )
-        elif uri.scheme == 'obsrepositories':
-            if not Defaults.is_buildservice_worker():
-                raise KiwiUriStyleUnknown(
-                    'Only the buildservice can use the {0} schema'.format(
-                        uri.scheme
-                    )
-                )
-            return self._buildservice_path(
-                name=''.join([uri.netloc, uri.path]).replace(':/', ':'),
-                fragment=uri.fragment,
-                urischeme=uri.scheme,
             )
         elif uri.scheme == 'dir':
             return self._local_path(uri.path)
@@ -169,8 +147,13 @@ class Uri:
                 return ''.join(
                     [uri.scheme, '://', netloc, uri.path, '?', uri.query]
                 )
-        else:
-            raise KiwiUriStyleUnknown(f'URI schema {self.uri} not supported')
+        locator = self._get_source_locator(uri.scheme)
+        if locator:
+            return locator.translate(check_build_environment)
+        raise KiwiUriStyleUnknown(
+            f'URI schema {self.uri} not supported, no source locator '
+            f'plugin installed for {uri.scheme}'
+        )
 
     @staticmethod
     def print_sensitive(location: str) -> str:
@@ -226,14 +209,14 @@ class Uri:
         uri = urlparse(self.uri)
         if not uri.scheme:
             raise KiwiUriStyleUnknown(f'URI scheme not detected {self.uri}')
-        if uri.scheme == 'obs' and Defaults.is_buildservice_worker():
-            return False
-        elif uri.scheme in self.remote_uri_types:
+        if uri.scheme in self.remote_uri_types:
             return True
         elif uri.scheme in self.local_uri_type:
             return False
-        else:
-            raise KiwiUriTypeUnknown(f'URI type {uri.scheme} unknown')
+        locator = self._get_source_locator(uri.scheme)
+        if locator:
+            return locator.is_remote()
+        raise KiwiUriTypeUnknown(f'URI type {uri.scheme} unknown')
 
     def is_public(self) -> bool:
         """
@@ -247,15 +230,16 @@ class Uri:
         if not uri.scheme:
             # unknown uri schema is considered not public
             return False
-        elif uri.scheme == 'obs':
-            # obs is public but only if the configured download_server is public
-            return self.runtime_config.is_obs_public()
         elif uri.scheme in self.remote_uri_types:
             # listed in remote uri types, thus public
             return True
-        else:
-            # unknown uri type considered not public
+        elif uri.scheme in self.local_uri_type:
             return False
+        locator = self._get_source_locator(uri.scheme)
+        if locator:
+            return locator.is_public()
+        # unknown uri type considered not public
+        return False
 
     def get_fragment(self) -> str:
         """
@@ -278,53 +262,10 @@ class Uri:
     def _local_path(self, path: str) -> str:
         return os.path.abspath(os.path.normpath(path))
 
-    def _obs_project_download_link(self, name: str) -> str:
-        name_parts = name.split(os.sep)
-        repository = name_parts.pop()
-        project = os.sep.join(name_parts)
-        download_link = None
-        try:
-            download_link = os.sep.join(
-                [
-                    self.runtime_config.get_obs_download_server_url(),
-                    project.replace(':', ':/'),
-                    repository,
-                ]
-            )
-            if not Defaults.is_buildservice_worker():
-                request = requests.get(download_link)
-                request.raise_for_status()
-                return request.url
-            else:
-                log.warning(
-                    'Using {0} without location verification due to build '
-                    'in isolated environment'.format(download_link)
-                )
-                return download_link
-        except Exception as issue:
-            raise KiwiUriOpenError(f'{download_link}: {issue}')
-
-    def _buildservice_path(
-        self, name: str, urischeme: str, fragment: str = ''
-    ) -> str:
-        """
-        Special to openSUSE buildservice. If the buildservice builds
-        the image it arranges the repos for each build in a special
-        environment, the so called build worker.
-        """
-        bs_source_dir = '/usr/src/packages/SOURCES'
-        if self.repo_type == 'container':
-            if urischeme == 'obsrepositories':
-                local_path = os.sep.join(
-                    [bs_source_dir, 'containers/_obsrepositories', name]
-                )
-            else:
-                local_path = os.sep.join([bs_source_dir, 'containers', name])
-            if fragment:
-                local_path = ''.join([local_path, '#', fragment])
-        else:
-            local_path = os.sep.join([bs_source_dir, 'repos', name])
-        return self._local_path(local_path)
+    def _get_source_locator(self, scheme: str) -> Optional[SourceLocatorBase]:
+        return SourceLocator.new(
+            scheme, self.uri, self.repo_type, self.runtime_config
+        )
 
     def _resolve_metalink_uri(self, uri: str) -> str:
         selected_repo_source = uri

@@ -2097,6 +2097,13 @@ the following location indicators:
   A placeholder for the Open Build Service (OBS) to indicate that all
   repositories are taken from the project configuration in OBS.
 
+.. note:: source locator plugins
+
+   The ``obs://`` and ``obsrepositories:/`` locations are provided by the
+   `kiwi-source-locator-obs-plugin` source locator plugin, which is
+   installed along with the {kiwi} packages. Further locations can be
+   added by source locator plugins, see :ref:`source_locator_plugins`.
+
 A repository `<source>` element can optionally contain one or more
 signing keys for the packages from this repository, as shown in the
 following example:

@@ -62,6 +62,17 @@ class TestRuntimeConfig:
         with raises(NotImplementedError):
             RuntimeConfig._merge(master, slave_invalid_list)
 
+    def test_merge_strategy_false_values(self):
+        # a later config file can switch a setting off, a key
+        # without value keeps the setting
+        master = {'bundle': {'compress': True, 'shasum_size': '256'}}
+        assert RuntimeConfig._merge(
+            master, {'bundle': {'compress': False, 'shasum_size': None}}
+        ) == {'bundle': {'compress': False, 'shasum_size': '256'}}
+        assert RuntimeConfig._merge({'size': 512}, {'size': 0}) == {'size': 0}
+        assert RuntimeConfig._merge({'name': 'a'}, {'name': ''}) == {'name': ''}
+        assert RuntimeConfig._merge({'a': 1}, None) == {'a': 1}
+
     def test_merge_strategy_on_self_referencing_config(self):
         # the yaml anchor and alias syntax allows to create data
         # that references itself. Both sides of the merge are read
@@ -191,14 +202,7 @@ class TestRuntimeConfig:
             runtime_config = RuntimeConfig(reread=True)
 
         assert runtime_config.get_xz_options() == ['-a', '-b', 'xxx']
-        assert runtime_config.is_obs_public() is True
         assert runtime_config.get_bundle_compression() is True
-        assert (
-            runtime_config.get_obs_download_server_url() == 'http://example.com'
-        )
-        assert (
-            runtime_config.get_obs_api_server_url() == 'https://api.example.com'
-        )
         assert runtime_config.get_container_compression() is False
         assert runtime_config.get_iso_tool_category() == 'xorriso'
         assert runtime_config.get_iso_media_tag_tool() == 'isomd5sum'
@@ -223,15 +227,6 @@ class TestRuntimeConfig:
 
         assert runtime_config.get_bundle_compression(default=True) is True
         assert runtime_config.get_bundle_compression(default=False) is False
-        assert runtime_config.is_obs_public() is True
-        assert (
-            runtime_config.get_obs_download_server_url()
-            == Defaults.get_obs_download_server_url()
-        )
-        assert (
-            runtime_config.get_obs_api_server_url()
-            == Defaults.get_obs_api_server_url()
-        )
         assert runtime_config.get_container_compression() is True
         assert runtime_config.get_iso_tool_category() == 'xorriso'
         assert runtime_config.get_iso_media_tag_tool() == 'checkmedia'
