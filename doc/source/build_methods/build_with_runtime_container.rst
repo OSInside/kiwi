@@ -251,11 +251,6 @@ repository. Its documentation describes the inputs of the action, for
 example how to select a box for building, the profiles or the memory
 of the build box virtual machine, and its versioning.
 
-The `CI-BoxBuild` workflow of the {kiwi} repository uses the action to
-build one of the integration build tests with {kiwi} from the branch
-the workflow runs for. It is started manually from the Actions tab of
-the repository.
-
 .. _runtime_container_boxbuild_windows:
 
 Building on Windows 11
