@@ -118,10 +118,11 @@ pub fn format_box_list(boxes: &[BoxInfo], host_arch: &str) -> String {
     /*!
     Provide the given boxes as table for the console
 
-    The box is built for the architecture of the host, as the
-    runtime container only provides QEMU for it. Boxes which are
-    not provided for the given host architecture are named below
-    the table
+    By default the box is selected for the architecture of the
+    host. Boxes which are not provided for the given host
+    architecture are named below the table, they can only be
+    used emulated, with an architecture option and without
+    KVM acceleration
     !*/
     if boxes.is_empty() {
         return "No boxes available\n".to_string()
@@ -167,7 +168,8 @@ pub fn format_box_list(boxes: &[BoxInfo], host_arch: &str) -> String {
         .collect();
     if ! unavailable.is_empty() {
         table.push_str(&format!(
-            "\nNot available for the host architecture {host_arch}: {}\n",
+            "\nNot provided for the host architecture {host_arch}, \
+            usable with an architecture option and --no-accel: {}\n",
             unavailable.join(", ")
         ));
     }
@@ -387,9 +389,10 @@ Available boxes, select one with: kiwi-boxbuild --box NAME
   leap        x86_64                  4096M   -     ttyS0
 "
         );
-        // boxes which can't run on the host are named
+        // boxes which can't run natively on the host are named
         assert!(format_box_list(&boxes, "aarch64").ends_with(
-            "\nNot available for the host architecture aarch64: leap\n"
+            "\nNot provided for the host architecture aarch64, usable \
+            with an architecture option and --no-accel: leap\n"
         ));
         assert_eq!(format_box_list(&[], "x86_64"), "No boxes available\n");
     }
