@@ -534,6 +534,9 @@ Requires:       python%{python3_pkgversion}-lxml
 Requires:       python%{python3_pkgversion}-requests
 Requires:       python%{python3_pkgversion}-xmltodict
 Requires:       python%{python3_pkgversion}-rich
+# The obs:// and obsrepositories:/ URI schemes are provided by a
+# source locator plugin
+Requires:       kiwi-source-locator-obs-plugin = %{version}-%{release}
 %if 0%{?suse_version}
 Requires:       python%{python3_pkgversion}-Cerberus
 %else
@@ -561,6 +564,16 @@ Recommends:     kiwi-systemdeps = %{version}-%{release}
 Python 3 library of the KIWI Image System. Provides an operating system
 image builder for Linux supported hardware platforms as well as for
 virtualization and cloud systems like Xen, KVM, VMware, EC2 and more.
+
+%package -n kiwi-source-locator-obs-plugin
+Summary:        KIWI - Source locator plugin for the Open Build Service
+Group:          %{pygroup}
+Requires:       python%{python3_pkgversion}-kiwi = %{version}-%{release}
+Requires:       python%{python3_pkgversion}-requests
+
+%description -n kiwi-source-locator-obs-plugin
+Provides the obs:// and obsrepositories:/ URI schemes for the
+repository and image sources of a KIWI image description.
 
 %if "%{_vendor}" != "debbuild"
 %ifarch %{ix86} x86_64
@@ -814,6 +827,10 @@ make -C selinux SHARE="%{_datadir}" TARGETS="kiwi"
 # Build application wheel
 %{__python3} -m build --no-isolation --wheel
 
+# Build the source locator plugins maintained in the kiwi source tree
+%{__python3} -m build --no-isolation --wheel --outdir dist-plugins \
+    plugins/kiwi-source-locator-obs-plugin
+
 # Build kiwi-boxbuild from the vendored crates
 tar -C tools/kiwi-boxbuild -xf %{SOURCE2}
 make boxbuild
@@ -821,6 +838,9 @@ make boxbuild
 %install
 # Install application
 %{__python3} -m installer --destdir %{buildroot} %{?is_deb:--no-compile-bytecode} dist/*.whl
+for plugin in dist-plugins/*.whl; do
+    %{__python3} -m installer --destdir %{buildroot} %{?is_deb:--no-compile-bytecode} "${plugin}"
+done
 
 %if 0%{?is_deb}
 # Fix where files were installed
@@ -944,14 +964,23 @@ fi
 %dir %{_usr}/share/kiwi
 %dir %{_usr}/share/kiwi/kiwi.yml.d
 %dir %_sysconfdir/kiwi.yml.d
+%dir %{_usr}/share/kiwi/plugins
+%dir %_sysconfdir/kiwi
+%dir %_sysconfdir/kiwi/plugins
 %doc %{_usr}/share/kiwi/kiwi.yml.example
 %{_bindir}/kiwi
 %{_bindir}/kiwi-ng
 %{_bindir}/kiwi-ng-3*
-%{python3_sitelib}/kiwi*
+%{python3_sitelib}/kiwi/
+%{python3_sitelib}/kiwi-*-info/
 %{_usr}/share/kiwi/xsl_to_v74/
 %{_defaultdocdir}/python-kiwi/LICENSE
 %{_defaultdocdir}/python-kiwi/README
+
+%files -n kiwi-source-locator-obs-plugin
+%{python3_sitelib}/kiwi_source_locator_obs_plugin/
+%{python3_sitelib}/kiwi_source_locator_obs_plugin-*-info/
+%doc %{_usr}/share/kiwi/plugins/kiwi-source-locator-obs-plugin.yml.example
 
 %files -n kiwi-bash-completion
 %{_usr}/share/bash-completion/completions/kiwi-ng

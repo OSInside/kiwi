@@ -601,6 +601,13 @@ class KiwiRpmDirNotRemoteError(KiwiError):
     """
 
 
+class KiwiPluginConfigFormatError(KiwiError):
+    """
+    Exception raised if a yaml plugin config file can't be read
+    or does not provide the expected format
+    """
+
+
 class KiwiRuntimeConfigFileError(KiwiError):
     """
     Exception raised if the provided custom runtime config

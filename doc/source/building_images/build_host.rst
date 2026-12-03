@@ -127,6 +127,44 @@ All available settings with a short description are listed in
 :file:`/usr/share/kiwi/kiwi.yml.example`, provided by the `python3-kiwi`
 package.
 
+.. _plugin_config:
+
+Plugin configuration files
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Settings of a {kiwi} plugin are not part of the runtime configuration
+file, but of a configuration file of the plugin, named after the plugin.
+{kiwi} reads all of the following files of a plugin which exist, in this
+order, and merges them in the same way as the runtime configuration files.
+Later files take precedence:
+
+#. :file:`/usr/share/kiwi/plugins/<plugin>.yml`, the vendor settings
+#. :file:`/usr/share/kiwi/plugins/<plugin>.yml.d/*.yml`, in alphabetical
+   order
+#. :file:`/etc/kiwi/plugins/<plugin>.yml`, the administrator settings
+#. :file:`/etc/kiwi/plugins/<plugin>.yml.d/*.yml`, in alphabetical order
+#. :file:`~/.config/kiwi/plugins/<plugin>.yml`, the user settings
+
+For example, the download server of the `obs://` repositories is a
+setting of the `kiwi-source-locator-obs-plugin`:
+
+.. code:: yaml
+
+   # /etc/kiwi/plugins/kiwi-source-locator-obs-plugin.yml
+   download_url: https://download.example.com/repositories
+   public: false
+
+The settings of a plugin with a short description are listed in
+:file:`/usr/share/kiwi/plugins/<plugin>.yml.example`, if the plugin
+provides it.
+
+.. note::
+
+   The `obs` section of the runtime configuration file, with the
+   `download_url`, `api_url` and `public` settings, is no longer used.
+   Move the settings into the configuration file of the
+   `kiwi-source-locator-obs-plugin` as shown above.
+
 .. _runtime_config_sparse_sync:
 
 The sparse data sync

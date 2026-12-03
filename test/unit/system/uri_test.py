@@ -1,4 +1,3 @@
-import logging
 import os
 from unittest.mock import patch, Mock
 from pytest import raises, fixture
@@ -24,9 +23,6 @@ class TestUri:
         self.mock_mkdtemp = mock.Mock()
         self.mock_manager = mock.Mock()
         self.runtime_config = Mock()
-        self.runtime_config.get_obs_download_server_url = mock.Mock(
-            return_value='obs_server'
-        )
         kiwi.system.uri.RuntimeConfig = Mock(return_value=self.runtime_config)
 
     def setup_method(self, cls):
@@ -51,45 +47,6 @@ class TestUri:
         uri = Uri('ms://foo', 'rpm-md')
         with raises(KiwiUriStyleUnknown):
             uri.translate()
-
-    @patch('kiwi.system.uri.Defaults.is_buildservice_worker')
-    def test_translate_obsrepositories_outside_buildservice(
-        self, mock_buildservice
-    ):
-        mock_buildservice.return_value = False
-        uri = Uri('obsrepositories:/')
-        with raises(KiwiUriStyleUnknown):
-            uri.translate()
-
-    @patch('kiwi.system.uri.requests.get')
-    @patch('kiwi.system.uri.Defaults.is_buildservice_worker')
-    def test_translate_obs_uri_not_found(
-        mock_buildservice, mock_request_get, self
-    ):
-        mock_buildservice.return_value = False
-        mock_request_get.side_effect = Exception('error')
-        uri = Uri('obs://openSUSE:Leap:42.2/standard', 'yast2')
-        self.runtime_config.get_obs_download_server_url = mock.Mock(
-            return_value='http://obs_server'
-        )
-        uri.runtime_config = self.runtime_config
-        with raises(KiwiUriOpenError) as exception_info:
-            uri.translate(check_build_environment=False)
-        assert (
-            f'{exception_info.value}'
-            == 'http://obs_server/openSUSE:/Leap:/42.2/standard: error'
-        )
-
-    @patch('kiwi.system.uri.Defaults.is_buildservice_worker')
-    def test_translate_obs_uri_inside_buildservice(self, mock_buildservice):
-        mock_buildservice.return_value = True
-        uri = Uri('obs://openSUSE:Leap:42.2/standard', 'rpm-md')
-        uri.runtime_config = self.runtime_config
-        with self._caplog.at_level(logging.WARNING):
-            assert (
-                uri.translate(False)
-                == 'obs_server/openSUSE:/Leap:/42.2/standard'
-            )
 
     def test_get_fragment(self):
         uri = Uri('file:///myimage.tar#tag')
@@ -118,14 +75,7 @@ class TestUri:
             'some_rpm_path/Base-Prod/sample.rpm'
         )
 
-    @patch('kiwi.system.uri.Defaults.is_buildservice_worker')
-    def test_is_remote_in_buildservice(self, mock_buildservice):
-        mock_buildservice.return_value = True
-        uri = Uri('obs://openSUSE:Leap:42.2/standard', 'yast2')
-        assert uri.is_remote() is False
-
-    @patch('kiwi.system.uri.requests')
-    def test_is_public(self, mock_request):
+    def test_is_public(self):
         # unknown uri schema is considered not public
         uri = Uri('xxx', 'rpm-md')
         assert uri.is_public() is False
@@ -134,15 +84,59 @@ class TestUri:
         uri = Uri('https://example.com', 'rpm-md')
         assert uri.is_public() is True
 
-        # obs is private with obs_public set to false in config
-        uri = Uri('obs://openSUSE:Leap:42.2/standard', 'yast2')
-        self.runtime_config.is_obs_public = mock.Mock(return_value=False)
-        uri.runtime_config = self.runtime_config
+        # local paths are not public
+        uri = Uri('dir:///path/to/repo', 'rpm-md')
         assert uri.is_public() is False
 
         # unknown uri type considered not public
         uri = Uri('httpx://example.com', 'rpm-md')
         assert uri.is_public() is False
+
+    @patch('kiwi.system.uri.SourceLocator.new')
+    def test_source_locator(self, mock_SourceLocator_new):
+        # URI schemes not handled by kiwi itself are handled by
+        # their source locator plugin
+        locator = Mock()
+        locator.translate.return_value = '/translated'
+        locator.is_remote.return_value = True
+        locator.is_public.return_value = True
+        mock_SourceLocator_new.return_value = locator
+        uri = Uri('service://project/repo', 'container')
+        assert uri.translate(False) == '/translated'
+        locator.translate.assert_called_once_with(False)
+        assert uri.is_remote() is True
+        assert uri.is_public() is True
+        mock_SourceLocator_new.assert_called_with(
+            'service',
+            'service://project/repo',
+            'container',
+            self.runtime_config,
+        )
+
+    def test_source_locator_not_installed(self):
+        uri = Uri('service://project/repo', 'rpm-md')
+        with raises(KiwiUriStyleUnknown) as exception_info:
+            uri.translate()
+        assert 'no source locator plugin installed for service' in (
+            f'{exception_info.value}'
+        )
+        with raises(KiwiUriTypeUnknown):
+            uri.is_remote()
+        assert uri.is_public() is False
+
+    @patch('kiwi.defaults.Defaults.is_buildservice_worker')
+    def test_obs_source_locator(self, mock_buildservice):
+        # obs URIs are handled by the obs source locator plugin of the
+        # kiwi source tree, its own tests are part of the plugin
+        mock_buildservice.return_value = True
+        uri = Uri('obs://openSUSE:13.2/standard', 'yast2')
+        assert (
+            uri.translate()
+            == '/usr/src/packages/SOURCES/repos/openSUSE:13.2/standard'
+        )
+        assert uri.is_remote() is False
+        uri = Uri('obsrepositories:/')
+        assert uri.translate() == '/usr/src/packages/SOURCES/repos'
 
     def test_alias_is_str(self):
         uri = Uri('https://example.com', 'rpm-md')
@@ -173,19 +167,6 @@ class TestUri:
         )
         assert uri.translate() == 'http://example.com/foo'
 
-    @patch('kiwi.system.uri.requests.get')
-    @patch('kiwi.defaults.Defaults.is_buildservice_worker')
-    def test_translate_obs_project(
-        self, mock_is_buildservice_worker, mock_request_get
-    ):
-        mock_is_buildservice_worker.return_value = False
-        uri = Uri('obs://openSUSE:Leap:42.2/standard', 'yast2')
-        uri.runtime_config = self.runtime_config
-        uri.translate()
-        mock_request_get.assert_called_once_with(
-            'obs_server/openSUSE:/Leap:/42.2/standard'
-        )
-
     def test_translate_dir_path(self):
         uri = Uri('dir:///some/path', 'rpm-md')
         assert uri.translate() == '/some/path'
@@ -209,52 +190,6 @@ class TestUri:
     def test_translate_ftp_path(self):
         uri = Uri('ftp://example.com/foo', 'rpm-md')
         assert uri.translate() == 'ftp://example.com/foo'
-
-    @patch('kiwi.system.uri.Defaults.is_buildservice_worker')
-    def test_translate_buildservice_path(self, mock_buildservice):
-        mock_buildservice.return_value = True
-        uri = Uri('obs://openSUSE:13.2/standard', 'yast2')
-        assert (
-            uri.translate()
-            == '/usr/src/packages/SOURCES/repos/openSUSE:13.2/standard'
-        )
-
-    @patch('kiwi.system.uri.Defaults.is_buildservice_worker')
-    def test_translate_buildservice_project(self, mock_buildservice):
-        mock_buildservice.return_value = True
-        uri = Uri('obs://Virtualization:/Appliances/CentOS_7', 'rpm-md')
-        assert (
-            uri.translate()
-            == '/usr/src/packages/SOURCES/repos/Virtualization:Appliances/CentOS_7'
-        )
-
-    @patch('kiwi.system.uri.Defaults.is_buildservice_worker')
-    def test_translate_buildservice_container_path(self, mock_buildservice):
-        mock_buildservice.return_value = True
-        uri = Uri('obs://project/repo/container#latest', 'container')
-        assert (
-            uri.translate()
-            == '/usr/src/packages/SOURCES/containers/project/repo/container#latest'
-        )
-
-    @patch('kiwi.system.uri.Defaults.is_buildservice_worker')
-    def test_translate_buildservice_obsrepositories_container_path(
-        self, mock_buildservice
-    ):
-        mock_buildservice.return_value = True
-        uri = Uri('obsrepositories:/container#latest', 'container')
-        assert uri.translate() == ''.join(
-            [
-                '/usr/src/packages/SOURCES/containers/',
-                '_obsrepositories/container#latest',
-            ]
-        )
-
-    @patch('kiwi.system.uri.Defaults.is_buildservice_worker')
-    def test_translate_buildservice_obsrepositories(self, mock_buildservice):
-        mock_buildservice.return_value = True
-        uri = Uri('obsrepositories:/')
-        assert uri.translate() == '/usr/src/packages/SOURCES/repos'
 
     @patch('kiwi.system.uri.urlopen')
     @patch('kiwi.system.uri.Request')

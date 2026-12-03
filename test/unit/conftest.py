@@ -1,15 +1,49 @@
+import glob
 import inspect
 import os
 import sys
+from importlib.metadata import EntryPoint
 from typing import Any, Dict, Iterator, List, Tuple
 
 import pytest
 
 import kiwi.defaults
+from kiwi.source_locator import SOURCE_LOCATOR_GROUP
+
+try:
+    import tomllib
+except ImportError:  # pragma: no cover
+    # python < 3.11
+    import toml as tomllib  # type: ignore[no-redef]
 
 # The platform architecture as detected when the tests start, see
 # restore_platform_name()
 PLATFORM_MACHINE = kiwi.defaults.PLATFORM_MACHINE
+
+
+def _get_source_tree_source_locators() -> List[EntryPoint]:
+    """The source locator plugins maintained in the plugins directory
+    of the kiwi source tree, e.g the obs source locator. Their source
+    directories are added to the python search path, such that their
+    entry points load the plugin code of the source tree
+    """
+    entries = []
+    plugins_dir = os.path.join(os.path.dirname(__file__), '..', '..', 'plugins')
+    for pyproject in sorted(glob.glob(f'{plugins_dir}/*/pyproject.toml')):
+        with open(pyproject, 'rb') as pyproject_file:
+            project = tomllib.loads(pyproject_file.read().decode())
+        plugins = project['tool']['poetry'].get('plugins', {})
+        source_locators = plugins.get(SOURCE_LOCATOR_GROUP, {})
+        if source_locators:
+            sys.path.insert(0, os.path.abspath(os.path.dirname(pyproject)))
+        for name, value in source_locators.items():
+            entries.append(
+                EntryPoint(name=name, value=value, group=SOURCE_LOCATOR_GROUP)
+            )
+    return entries
+
+
+SOURCE_TREE_SOURCE_LOCATORS = _get_source_tree_source_locators()
 
 
 @pytest.fixture(autouse=True)
@@ -42,6 +76,13 @@ def dont_use_kiwi_yml_from_host(
     monkeypatch.setattr("kiwi.defaults.USR_RUNTIME_CONFIG_FILE", "")
     monkeypatch.setattr("kiwi.defaults.CUSTOM_RUNTIME_CONFIG_FILE", None)
     monkeypatch.setattr("kiwi.runtime_config.RUNTIME_CONFIG", {})
+    # the same applies to the plugin config files, see PluginConfig
+    monkeypatch.setattr("kiwi.defaults.ETC_PLUGIN_CONFIG_DIR", "")
+    monkeypatch.setattr("kiwi.defaults.USR_PLUGIN_CONFIG_DIR", "")
+    monkeypatch.setattr(
+        "kiwi.plugin_config.PluginConfig._home_path", lambda self: ""
+    )
+    monkeypatch.setattr("kiwi.plugin_config.PLUGIN_CONFIG", {})
 
 
 @pytest.fixture(autouse=True)
@@ -100,6 +141,30 @@ def dont_use_source_date_epoch_from_host(
 
     """
     monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def use_source_locators_from_source_tree(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """kiwi handles URI schemes like obs:// by source locator plugins.
+    The plugins maintained in the kiwi source tree are not necessarily
+    installed in the test environment, and an installed plugin is not
+    necessarily the version of the source tree. This fixture provides
+    the source locator plugins of the source tree instead of the
+    installed ones.
+
+    This behavior can be turned off by adding the
+    ``no_source_locator_mock`` marker.
+
+    """
+    if request.node.get_closest_marker("no_source_locator_mock"):
+        return
+
+    monkeypatch.setattr(
+        "kiwi.source_locator.SourceLocator.get_entries",
+        staticmethod(lambda: list(SOURCE_TREE_SOURCE_LOCATORS)),
+    )
 
 
 @pytest.fixture(autouse=True)

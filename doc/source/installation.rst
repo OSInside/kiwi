@@ -15,6 +15,10 @@ and can be installed using Python's package manager, pip, as follows:
 
     $ sudo pip install kiwi
 
+This also installs the `kiwi-source-locator-obs-plugin
+<https://pypi.org/project/kiwi-source-locator-obs-plugin/>`__, which
+provides the `obs://` and `obsrepositories:/` repository locations.
+
 .. _installation-from-obs:
 
 Installation from OBS

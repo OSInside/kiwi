@@ -8,6 +8,9 @@ sc_disable = SC1091,SC1090,SC2001,SC2174,SC1117,SC2048,SC2004,SC2317,SC2329
 LC = LC_MESSAGES
 
 boxbuild_dir = tools/kiwi-boxbuild
+# Source locator plugins maintained in the kiwi source tree,
+# the python package name is the project name with underscores
+source_locator_plugins = kiwi-source-locator-obs-plugin
 # Select dependency versions which are compatible with the
 # rust-version of kiwi-boxbuild when the Cargo.lock is created
 boxbuild_cargo = CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback cargo
@@ -79,6 +82,14 @@ install:
 	install -d -m 755 ${buildroot}usr/share/kiwi/kiwi.yml.d
 	install -d -m 755 ${buildroot}etc/kiwi.yml.d
 	install -m 644 kiwi.yml ${buildroot}usr/share/kiwi/kiwi.yml.example
+	# plugin config directories and the example config files of
+	# the plugins maintained in the kiwi source tree
+	install -d -m 755 ${buildroot}usr/share/kiwi/plugins
+	install -d -m 755 ${buildroot}etc/kiwi/plugins
+	for plugin in ${source_locator_plugins}; do \
+		install -m 644 plugins/$$plugin/$$plugin.yml \
+			${buildroot}usr/share/kiwi/plugins/$$plugin.yml.example ;\
+	done
 	# kiwi old XSL stylesheets for upgrade
 	cp -a helper/xsl_to_v74 ${buildroot}usr/share/kiwi/
 
@@ -143,20 +154,30 @@ check: setup
 	poetry run flake8 --statistics -j auto --count kiwi
 	poetry run flake8 --statistics -j auto --count test/unit
 	poetry run flake8 --statistics -j auto --count test/scripts
+	poetry run flake8 --statistics -j auto --count plugins
 
 test: setup
 	# python static code checks
 	poetry run mypy kiwi
+	for plugin in ${source_locator_plugins}; do \
+		poetry run mypy plugins/$$plugin/$$(echo $$plugin | tr - _) || exit 1; \
+	done
 	# unit tests
 	poetry run bash -c 'pushd test/unit && pytest -n auto \
 		--doctest-modules --no-cov-on-fail --cov=kiwi \
 		--cov-report=term-missing --cov-fail-under=100 \
 		--cov-config .coveragerc'
+	# unit tests of the plugins maintained in the kiwi source tree
+	for plugin in ${source_locator_plugins}; do \
+		poetry run bash -c "pushd plugins/$$plugin && pytest \
+			--no-cov-on-fail --cov=$$(echo $$plugin | tr - _) \
+			--cov-report=term-missing --cov-fail-under=100" || exit 1; \
+	done
 
 black: setup
 	poetry run black \
 		--skip-string-normalization \
-		--line-length 80 kiwi test/unit/
+		--line-length 80 kiwi test/unit/ plugins/
 
 build: clean check test boxbuild_test
 	# build the sdist source tarball
@@ -189,6 +210,14 @@ prepare_for_pypi: clean setup
 	# sdist tarball, the actual publishing happens via the
 	# ci-publish-to-pypi.yml github action
 	poetry build --format=sdist
+	# sdist tarball and wheel of the source locator plugins
+	# maintained in the kiwi source tree, published along with
+	# kiwi which requires them
+	for plugin in ${source_locator_plugins}; do \
+		(cd plugins/$$plugin && rm -rf dist && poetry build) || exit 1; \
+		mv plugins/$$plugin/dist/* dist/ || exit 1; \
+		rmdir plugins/$$plugin/dist || exit 1; \
+	done
 
 clean:
 	rm -rf dist

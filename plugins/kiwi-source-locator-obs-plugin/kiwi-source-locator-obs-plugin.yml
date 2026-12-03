@@ -1,0 +1,25 @@
+# KIWI - Config file of the kiwi-source-locator-obs-plugin
+#
+# The plugin reads the following files, later files take precedence:
+#
+# 1. /usr/share/kiwi/plugins/kiwi-source-locator-obs-plugin.yml
+#    and /usr/share/kiwi/plugins/kiwi-source-locator-obs-plugin.yml.d/*.yml
+# 2. /etc/kiwi/plugins/kiwi-source-locator-obs-plugin.yml
+#    and /etc/kiwi/plugins/kiwi-source-locator-obs-plugin.yml.d/*.yml
+# 3. ~/.config/kiwi/plugins/kiwi-source-locator-obs-plugin.yml
+#
+# Below all settings of the plugin are listed as comments, the
+# values shown are the defaults. To make any of them effective,
+# uncomment the setting and adapt the value to your needs
+
+# Specify the URL of the Open BuildService download server, the
+# obs://PROJECT/REPOSITORY repositories are taken from there
+#download_url: http://download.opensuse.org/repositories
+
+# Specify the URL of the Open BuildService API server
+#api_url: https://api.opensuse.org
+
+# Specify if the BuildService download server is public or private.
+# This information is used to verify if the request to populate
+# the repositories via the imageinclude attribute is possible
+#public: true

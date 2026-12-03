@@ -132,71 +132,6 @@ class RuntimeConfig:
         )
         return signing_key_file if signing_key_file else ''
 
-    def get_obs_download_server_url(self) -> str:
-        """
-        Return URL of buildservice download server in:
-
-        obs:
-          download_url: ...
-
-        if no configuration exists the downloadserver from
-        the Defaults class is returned
-
-        :return: URL type data
-
-        :rtype: str
-        """
-        obs_download_server_url = self._get_attribute(
-            element='obs', attribute='download_url'
-        )
-        return (
-            obs_download_server_url
-            if obs_download_server_url
-            else Defaults.get_obs_download_server_url()
-        )
-
-    def get_obs_api_server_url(self) -> str:
-        """
-        Return URL of buildservice API server in:
-
-        obs:
-          api_url: ...
-
-        if no configuration exists the API server from
-        the Defaults class is returned
-
-        :return: URL type data
-
-        :rtype: str
-        """
-        obs_api_server_url = self._get_attribute(
-            element='obs', attribute='api_url'
-        )
-        return (
-            obs_api_server_url
-            if obs_api_server_url
-            else Defaults.get_obs_api_server_url()
-        )
-
-    def is_obs_public(self) -> bool:
-        """
-        Check if the buildservice configuration is public or private in:
-
-        obs:
-          public: true|false
-
-        if no configuration exists we assume to be public
-
-        :return: True or False
-
-        :rtype: bool
-        """
-        obs_public = self._get_attribute(element='obs', attribute='public')
-        if obs_public is None:
-            # if the privacy attribute is not set we assume to be public
-            obs_public = True
-        return bool(obs_public)
-
     def get_package_changes(self, default: bool = True) -> bool:
         """
         Return boolean value to express if the image build and bundle
@@ -570,7 +505,10 @@ class RuntimeConfig:
                 'Please check the runtime config file(s) for data '
                 'structures referencing themselves'
             )
-        if slave:
+        # a value of the slave replaces the one of the master, also
+        # if it is false, e.g false, 0 or an empty string. Only a
+        # missing value, e.g a yaml key without value, is skipped
+        if slave is not None:
             if (
                 not master
                 or isinstance(master, str)
