@@ -174,6 +174,21 @@ class TestConsoleRenderer:
             '11:19:33 | |-+ Partitions'
         )
 
+    @patch('kiwi.logger_console.time.localtime')
+    def test_render_plain(self, mock_localtime):
+        mock_localtime.return_value = (2026, 11, 27, 11, 19, 33, 4, 331, 0)
+        self.phase_active = True
+        self.steps = 1
+        # plain mode, e.g with --debug, on a UTF-8 console
+        with patch.object(KiwiConsole, 'plain', True):
+            assert (
+                self._render('Partitions', kiwi_role='step_start')
+                == '11:19:33 | |-+ Partitions'
+            )
+            assert self._render('call: lsblk', level=logging.DEBUG) == (
+                '11:19:33 | |- - call: lsblk'
+            )
+
 
 class TestConsoleHandler:
     def test_emit(self):
@@ -210,6 +225,26 @@ class TestKiwiConsole:
             assert KiwiConsole.colors_enabled() is False
         finally:
             KiwiConsole.stdout = stdout
+
+    def test_set_plain(self):
+        console = Mock(encoding='utf-8')
+        try:
+            assert KiwiConsole.symbols(console)['done'] == '✔'
+            KiwiConsole.set_plain()
+            assert KiwiConsole.plain is True
+            # no multibyte characters
+            assert KiwiConsole.symbols(console)['done'] == '+'
+            # no colors and styles
+            assert KiwiConsole.stdout.color_system is None
+            assert KiwiConsole.stderr.color_system is None
+            with patch.object(
+                KiwiConsole, 'stdout', Mock(is_terminal=True, no_color=False)
+            ):
+                assert KiwiConsole.colors_enabled() is False
+        finally:
+            KiwiConsole.set_plain(False)
+        assert KiwiConsole.plain is False
+        assert KiwiConsole.symbols(console)['done'] == '✔'
 
 
 def test_format_duration():

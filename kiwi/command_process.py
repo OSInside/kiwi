@@ -115,8 +115,10 @@ class CommandProcess:
             console=KiwiConsole.stdout,
             transient=True,
             # a progress display on a console which is not a terminal
-            # is not updated, the summary is logged instead
-            disable=not KiwiConsole.stdout.is_terminal,
+            # is not updated, the summary is logged instead. In plain
+            # mode, e.g with --debug, there is no progress display
+            # as its spinner and bar use multibyte characters
+            disable=(not KiwiConsole.stdout.is_terminal or KiwiConsole.plain),
         ) as progress:
             task = progress.add_task('Processing', total=InstallProgress.TOTAL)
             self.command.split_method = split_method
