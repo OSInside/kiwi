@@ -49,6 +49,7 @@ from kiwi.exceptions import (
     KiwiDistributionNameError,
     KiwiFileAccessError,
     KiwiUriStyleUnknown,
+    KiwiDescriptionInvalid,
 )
 
 log = logging.getLogger('kiwi')
@@ -3603,7 +3604,7 @@ class XMLState:
             section_profiles = preferences.get_profiles()
             if not section_profiles:
                 continue
-            if not set(section_profiles.split(',')).intersection(profiles):
+            if not self._matches_profiles(section_profiles, profiles):
                 continue
             if not self.preferences_matches_host_architecture(preferences):
                 continue
@@ -3615,22 +3616,67 @@ class XMLState:
                     image_types.append(image)
         return image_types
 
+    @staticmethod
+    def _matches_profiles(
+        selector: Optional[str], profiles: List[str]
+    ) -> bool:
+        """Check a section's profile selector against the active profiles."""
+        if not selector:
+            return True
+
+        patterns = selector.split(',')
+        # Keep the original exact-match behavior for plain profile lists.
+        if not any(p.lstrip().startswith('!') or '*' in p for p in patterns):
+            return any(p in profiles for p in patterns)
+
+        # Reject malformed expressions instead of silently ignoring them.
+        for pattern in patterns:
+            if (
+                not pattern
+                or pattern == '!'
+                or pattern.startswith('!!')
+                or pattern != pattern.strip()
+                or pattern.startswith('! ')
+            ):
+                raise KiwiDescriptionInvalid(
+                    f'Invalid profile selector: {selector!r}'
+                )
+
+        # A section with a selector needs at least one active profile.
+        if not profiles:
+            return False
+
+        included = []
+        excluded = []
+        for pattern in patterns:
+            if pattern.startswith('!'):
+                excluded.append(pattern[1:])
+            else:
+                included.append(pattern)
+
+        def matches(pattern: str) -> bool:
+            # Only * is special. Escape all other regex characters.
+            expression = re.escape(pattern).replace(r'\*', '.*')
+            return any(
+                re.fullmatch(expression, profile) is not None
+                for profile in profiles
+            )
+
+        # An exclusion always wins, even if another profile is included.
+        if any(matches(pattern) for pattern in excluded):
+            return False
+
+        # With only exclusions, all remaining active profiles are allowed.
+        return not included or any(matches(pattern) for pattern in included)
+
     def _profiled(self, xml_abstract: List) -> List:
         """
-        return only those sections matching the instance stored
-        profile list from the given XML abstract. Sections without
-        a profile are wildcard sections and will be used in any
-        case
+        Return sections matching the active profiles. Sections without
+        a profile selector are always used.
         """
         result = []
         for section in xml_abstract:
-            profiles = section.get_profiles()
-            if profiles:
-                for profile in profiles.split(','):
-                    if self.profiles and profile in self.profiles:
-                        result.append(section)
-                        break
-            else:
+            if self._matches_profiles(section.get_profiles(), self.profiles):
                 result.append(section)
         return result
 
