@@ -5,7 +5,10 @@ from unittest.mock import Mock, patch
 
 from ..test_helper import argv_kiwi_tests
 
-from kiwi.exceptions import KiwiBoxBuildError
+from kiwi.exceptions import (
+    KiwiBoxBuildError,
+    KiwiBoxDownloadError,
+)
 from kiwi.tasks.system_boxbuild import SystemBoxbuildTask
 
 
@@ -54,6 +57,7 @@ class TestSystemBoxbuildTask:
         self.task.command_args['--list-boxes'] = False
         self.task.command_args['--container'] = False
         self.task.command_args['--box'] = None
+        self.task.command_args['--fetch'] = False
         self.task.command_args['--box-debug'] = False
         self.task.command_args['--kiwi-version'] = None
         self.task.command_args['--kiwi-git'] = None
@@ -107,6 +111,101 @@ class TestSystemBoxbuildTask:
         self.task.command_args['--box-config'] = 'my_boxes.yml'
         self.task.process()
         mock_BoxesConfig.assert_called_once_with('my_boxes.yml')
+
+    @patch('kiwi.tasks.system_boxbuild.BoxBuild')
+    @patch('kiwi.tasks.system_boxbuild.BoxDownload')
+    def test_process_system_boxbuild_fetch(
+        self, mock_BoxDownload, mock_BoxBuild
+    ):
+        box = Mock()
+        mock_BoxDownload.return_value = box
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--fetch'] = True
+        self.task.command_args['--box'] = 'universal'
+        self.task.process()
+        mock_BoxDownload.assert_called_once_with('universal', '', '')
+        box.fetch.assert_called_once_with(update_check=True, snapshot=True)
+        mock_BoxBuild.assert_not_called()
+
+    @patch('kiwi.tasks.system_boxbuild.BoxDownload')
+    def test_process_system_boxbuild_fetch_requires_box(self, mock_BoxDownload):
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--fetch'] = True
+        with raises(KiwiBoxBuildError):
+            self.task.process()
+        mock_BoxDownload.assert_not_called()
+
+    @patch('kiwi.tasks.system_boxbuild.BoxDownload')
+    def test_process_system_boxbuild_fetch_arch_and_config(
+        self, mock_BoxDownload
+    ):
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--fetch'] = True
+        self.task.command_args['--box'] = 'universal'
+        self.task.command_args['--aarch64'] = True
+        self.task.command_args['--box-config'] = 'my_boxes.yml'
+        self.task.process()
+        mock_BoxDownload.assert_called_once_with(
+            'universal', 'aarch64', 'my_boxes.yml'
+        )
+
+    @patch('kiwi.tasks.system_boxbuild.BoxDownload')
+    def test_process_system_boxbuild_fetch_raises(self, mock_BoxDownload):
+        mock_BoxDownload.return_value.fetch.side_effect = Exception('issue')
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--fetch'] = True
+        self.task.command_args['--box'] = 'universal'
+        with raises(KiwiBoxDownloadError):
+            self.task.process()
+
+    @patch('kiwi.tasks.system_boxbuild.BoxDownload')
+    def test_process_system_boxbuild_fetch_container(self, mock_BoxDownload):
+        box = Mock()
+        box.fetch_container.return_value = 'registry/box:latest'
+        mock_BoxDownload.return_value = box
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--fetch'] = True
+        self.task.command_args['--box'] = 'universal'
+        self.task.command_args['--container'] = True
+        self.task.command_args['--box-config'] = 'my_boxes.yml'
+        self.task.process()
+        mock_BoxDownload.assert_called_once_with(
+            'universal', config_file='my_boxes.yml'
+        )
+        box.fetch_container.assert_called_once_with(raise_on_error=True)
+        box.fetch.assert_not_called()
+
+    @patch('kiwi.tasks.system_boxbuild.BoxDownload')
+    def test_process_system_boxbuild_fetch_container_not_configured(
+        self, mock_BoxDownload
+    ):
+        mock_BoxDownload.return_value.fetch_container.return_value = ''
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--fetch'] = True
+        self.task.command_args['--box'] = 'universal'
+        self.task.command_args['--container'] = True
+        with raises(KiwiBoxBuildError):
+            self.task.process()
+
+    @patch('kiwi.tasks.system_boxbuild.BoxDownload')
+    def test_process_system_boxbuild_fetch_container_with_arch(
+        self, mock_BoxDownload
+    ):
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--fetch'] = True
+        self.task.command_args['--box'] = 'universal'
+        self.task.command_args['--container'] = True
+        self.task.command_args['--aarch64'] = True
+        with raises(KiwiBoxBuildError):
+            self.task.process()
+        mock_BoxDownload.assert_not_called()
 
     @patch('kiwi.tasks.system_boxbuild.BoxBuild')
     @patch('kiwi.tasks.system_boxbuild.BoxContainerBuild')

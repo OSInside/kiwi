@@ -24,9 +24,13 @@ from kiwi.tasks.base import CliTask
 from kiwi.help import Help
 from kiwi.boxbuild.box_build import BoxBuild
 from kiwi.boxbuild.box_container_build import BoxContainerBuild
+from kiwi.boxbuild.box_download import BoxDownload
 from kiwi.boxbuild.boxes_config import BoxesConfig
 
-from kiwi.exceptions import KiwiBoxBuildError
+from kiwi.exceptions import (
+    KiwiBoxBuildError,
+    KiwiBoxDownloadError,
+)
 
 log: Any = logging.getLogger('kiwi')
 
@@ -56,6 +60,13 @@ class SystemBoxbuildTask(CliTask):
 
         if self.command_args.get('--list-boxes'):
             print(BoxesConfig(config_file).dump_config())
+
+        elif self.command_args.get('--fetch'):
+            if not self.command_args.get('--box'):
+                raise KiwiBoxBuildError(
+                    'Fetching a box requires --box to name the box'
+                )
+            self._fetch_box(self.command_args['--box'], config_file)
 
         elif self.command_args.get('--box'):
             keep_open = bool(self.command_args.get('--box-debug'))
@@ -119,6 +130,37 @@ class SystemBoxbuildTask(CliTask):
                         shared_path,
                         kiwi_git,
                     )
+
+    def _fetch_box(self, boxname: str, config_file: str) -> None:
+        """
+        Fetch the box without building. The box files are fetched
+        into the local box cache. They are downloaded, or updated if
+        a new version is available, and verified like for a build.
+        In container mode the box container is pulled by podman
+        """
+        if self.command_args.get('--container'):
+            if self._get_box_arch():
+                raise KiwiBoxBuildError(
+                    'Architecture selection is not supported in '
+                    'container mode, the box container always runs '
+                    'for the host architecture'
+                )
+            box = BoxDownload(boxname, config_file=config_file)
+            with log.step(f'Fetching {boxname} container box'):
+                if not box.fetch_container(raise_on_error=True):
+                    raise KiwiBoxBuildError(
+                        f'No container configured for the {boxname} box'
+                    )
+        else:
+            box = BoxDownload(boxname, self._get_box_arch(), config_file)
+            with log.step(f'Fetching {boxname} VM box'):
+                try:
+                    box.fetch(update_check=True, snapshot=True)
+                except Exception as issue:
+                    raise KiwiBoxDownloadError(
+                        f'Failed to fetch box file(s): {issue}'
+                    )
+                log.info(f'Box files in: {box.box_dir}')
 
     def _help(self) -> bool:
         if self.command_args.get('help'):

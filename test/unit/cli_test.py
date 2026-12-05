@@ -381,6 +381,21 @@ class TestCli:
                 '--allow-existing-root',
             ]
 
+    def test_boxbuild_fetch(self):
+        for options in [
+            ['--fetch', '--box', 'universal'],
+            ['--box', 'universal', '--fetch'],
+        ]:
+            with patch(
+                'sys.argv', [sys.argv[0], 'system', 'boxbuild'] + options
+            ):
+                cli = Cli()
+                assert cli.get_command() == 'boxbuild'
+                command_args = cli.get_command_args()
+                assert command_args['--fetch'] is True
+                assert command_args['--box'] == 'universal'
+                assert command_args['system_build'] == []
+
     def test_boxbuild_kiwi_git(self):
         with patch(
             'sys.argv',

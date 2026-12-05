@@ -33,6 +33,7 @@ from kiwi.boxbuild.defaults import BoxBuildDefaults
 
 from kiwi.exceptions import (
     KiwiBoxChecksumError,
+    KiwiBoxDownloadError,
     KiwiBoxSignatureError,
 )
 
@@ -79,14 +80,29 @@ class BoxDownload:
         self.initrd = ''
         Path.create(self.box_dir)
 
-    def fetch_container(self) -> str:
+    def fetch_container(self, raise_on_error: bool = False) -> str:
         """
         Download container box from the open build service
+
+        By default a failed pull is ignored, such that a build can
+        use the container pulled before, e.g without network access
+
+        :param bool raise_on_error: raise if the pull failed True|False
+
+        :raises KiwiBoxDownloadError:
+            if the pull failed and raise_on_error is set
+
+        :return: container source of the box, empty if not configured
+
+        :rtype: str
         """
         container_source = self.box_config.get_box_container()
         if container_source:
             container_pull = ['sudo', 'podman', 'pull', container_source]
-            os.system(' '.join(container_pull))
+            if os.system(' '.join(container_pull)) != 0 and raise_on_error:
+                raise KiwiBoxDownloadError(
+                    f'Failed to pull box container: {container_source}'
+                )
         return container_source
 
     def fetch(

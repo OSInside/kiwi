@@ -43,6 +43,7 @@ Usage
        --box <name> \
        [options] \
        kiwi <build options>
+   kiwi-ng system boxbuild --fetch --box <name> [options]
    kiwi-ng system boxbuild --list-boxes
 
 `<build options>` are the options of `kiwi-ng system build`, with
@@ -66,7 +67,17 @@ command does nothing.
    * - Option
      - Description
    * - ``--box <name>``
-     - The box to build in.
+     - The box to build in, or with ``--fetch``, the box to fetch.
+   * - ``--fetch``
+     - Fetch the box given by ``--box`` into the local box cache, :file:`$HOME/.kiwi_boxes`
+       or the directory set by `KIWI_BOXED_CACHE_DIR`, without building.
+       The box is downloaded, or updated if a new version is available,
+       and verified as for a build, see
+       :ref:`db_kiwi_system_boxbuild_verification`. This allows to
+       prepare a box for a later build without network access, with
+       ``--no-update-check``. The
+       ``--box-config`` and architecture options apply. With
+       ``--container``, the box container is pulled by podman instead.
    * - ``--list-boxes``
      - List the available boxes.
    * - ``--box-config <file>``

@@ -3,6 +3,7 @@ from unittest.mock import patch, Mock, call
 
 from kiwi.exceptions import (
     KiwiBoxChecksumError,
+    KiwiBoxDownloadError,
     KiwiBoxSignatureError,
 )
 from kiwi.boxbuild.box_download import BoxDownload, vm_setup_type
@@ -384,5 +385,14 @@ class TestBoxDownload:
 
     @patch('os.system')
     def test_fetch_container(self, mock_os_system):
+        mock_os_system.return_value = 0
         assert self.box.fetch_container() == 'some'
         mock_os_system.assert_called_once_with('sudo podman pull some')
+
+    @patch('os.system')
+    def test_fetch_container_pull_failed(self, mock_os_system):
+        mock_os_system.return_value = 256
+        # a failed pull is ignored by default, e.g for an offline build
+        assert self.box.fetch_container() == 'some'
+        with raises(KiwiBoxDownloadError):
+            self.box.fetch_container(raise_on_error=True)
