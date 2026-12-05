@@ -96,15 +96,18 @@ class SystemPrepare:
             else:
                 self.root_import.sync_data()
         root_bind = RootBind(root)
-        root_bind.setup_intermediate_config()
-        root_bind.mount_kernel_file_systems(delta_root)
-        root_bind.mount_shared_directory()
-
         self.delta_root = delta_root
+        self.root_bind = root_bind
+        if xml_state.get_package_manager() != 'supermin':
+            # supermin creates the root tree in one step from
+            # the build host, it does not need the bind setup.
+            # The bind setup is done after the root tree exists,
+            # see install_bootstrap
+            self._setup_root_bind()
+
         self.root_dir = root_dir
         self.xml_state = xml_state
         self.profiles = xml_state.profiles
-        self.root_bind = root_bind
 
         #: A list of Uri references
         self.uri_list: List[Uri] = []
@@ -242,13 +245,19 @@ class SystemPrepare:
         :param object manager: instance of a :class:`PackageManager` subclass
         :param list plus_packages: list of additional packages
 
+        For supermin the root tree is created in one step from
+        the bootstrap and system packages. The root bind setup
+        is done afterwards
+
         :raises KiwiBootStrapPhaseFailed:
             if the bootstrapping process fails either installing
             packages or including bootstrap archives
         """
+        supermin = self.xml_state.get_package_manager() == 'supermin'
         if (
             not self.xml_state.get_bootstrap_packages_sections()
             and not plus_packages
+            and not supermin
         ):
             log.warning('No <packages> sections marked as "bootstrap" found')
             log.info('Processing of bootstrap stage skipped')
@@ -270,6 +279,8 @@ class SystemPrepare:
                 self.xml_state.get_bootstrap_ignore_packages()
             )
             package_manager = self.xml_state.get_package_manager()
+            if supermin:
+                bootstrap_packages += self.xml_state.get_system_packages()
             # process package installations
             if collection_type == 'onlyRequired':
                 manager.process_only_required()
@@ -309,6 +320,8 @@ class SystemPrepare:
             manager.post_process_install_requests_bootstrap(
                 self.root_bind, self.delta_root
             )
+            if supermin:
+                self._setup_root_bind()
             # process archive installations
             if bootstrap_archives:
                 try:
@@ -359,13 +372,22 @@ class SystemPrepare:
                 manager.process_only_required()
             else:
                 manager.process_plus_recommended()
-            all_install_items = self._setup_requests(
-                manager,
-                system_packages,
-                system_collections,
-                system_products,
-                system_packages_ignored,
-            )
+            if package_manager == 'supermin':
+                # supermin installed the files of all packages in
+                # one step as part of install_bootstrap. The package
+                # scriptlets are called in the order of the packages
+                # in the image description
+                all_install_items = self._setup_requests_in_order(
+                    manager, self._get_supermin_packages()
+                )
+            else:
+                all_install_items = self._setup_requests(
+                    manager,
+                    system_packages,
+                    system_collections,
+                    system_products,
+                    system_packages_ignored,
+                )
             if all_install_items:
                 process = CommandProcess(
                     command=manager.process_install_requests(),
@@ -698,6 +720,37 @@ class SystemPrepare:
             + manager.product_requests
             + manager.exclude_requests
         )
+
+    def _get_supermin_packages(self) -> List[str]:
+        """
+        Package names from the bootstrap packages sections followed
+        by the image and build type packages sections, in the order
+        of the image description
+        """
+        packages_sections = self.xml_state.get_bootstrap_packages_sections()
+        packages_sections += self.xml_state.get_packages_sections(
+            ['image', self.xml_state.get_build_type_name()]
+        )
+        return [
+            package.package_section.get_name().strip()
+            for package in self.xml_state.get_package_sections(
+                packages_sections
+            )
+        ]
+
+    def _setup_requests_in_order(
+        self, manager: PackageManagerBase, packages: List[str]
+    ) -> List[str]:
+        for package in packages:
+            if package not in manager.package_requests:
+                log.info('package: {0}'.format(package))
+                manager.request_package(package)
+        return manager.package_requests
+
+    def _setup_root_bind(self) -> None:
+        self.root_bind.setup_intermediate_config()
+        self.root_bind.mount_kernel_file_systems(self.delta_root)
+        self.root_bind.mount_shared_directory()
 
     def _get_repo_customization_script(self, xml_repo: repository) -> str:
         script_path = xml_repo.get_customize()

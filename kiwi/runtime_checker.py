@@ -64,10 +64,101 @@ class RuntimeChecker:
 
     def check_repositories_configured(self) -> None:
         """
-        Verify that there are repositories configured
+        Verify that there are repositories configured. For supermin
+        verify that there are no repositories configured, because
+        supermin installs packages from the build host only
         """
-        if not self.xml_state.get_repository_sections():
+        if self.xml_state.get_package_manager() == 'supermin':
+            if self.xml_state.get_repository_sections():
+                raise KiwiRuntimeError(
+                    'supermin does not support repositories, '
+                    'packages are installed from the build host'
+                )
+        elif not self.xml_state.get_repository_sections():
             raise KiwiRuntimeError('No repositories configured')
+
+    def check_supermin_used_on_rpm_based_host(self) -> None:
+        """
+        Verify that supermin is installed and detects an rpm based
+        build host if supermin is the package manager. Which package
+        managers supermin supports depends on how it was compiled.
+        The kiwi supermin support calls the package scriptlets from
+        the rpm database of the build host and therefore only works
+        on rpm based build hosts
+        """
+        message_tool_not_found = dedent(
+            '''\n
+            Required tool supermin not found in caller environment
+
+            The supermin package manager requires the supermin
+            tool to be installed on the build host.
+        '''
+        )
+        message_no_rpm_host = dedent(
+            '''\n
+            supermin is only supported on rpm based build hosts
+
+            supermin did not detect an rpm based build host, the
+            following package manager drivers are compiled into
+            supermin:
+
+            {0}
+
+            The supermin package manager calls the package scriptlets
+            from the rpm database of the build host and therefore
+            requires an rpm based build host.
+        '''
+        )
+        if self.xml_state.get_package_manager() == 'supermin':
+            if not Path.which(filename='supermin', access_mode=os.X_OK):
+                raise KiwiRuntimeError(message_tool_not_found)
+            drivers = Command.run(['supermin', '--list-drivers']).output
+            for driver in drivers.splitlines():
+                if driver.split() and driver.split()[-1] == 'detected':
+                    if driver.split()[0].endswith('/rpm'):
+                        return
+            raise KiwiRuntimeError(message_no_rpm_host.format(drivers.strip()))
+
+    def check_package_requests_supported_by_supermin(self) -> None:
+        """
+        Verify that only package requests are used if supermin is
+        the package manager. supermin installs packages from the
+        build host and does not support collections, products and
+        package exclusions
+        """
+        message = dedent(
+            '''\n
+            Package requests not supported by supermin
+
+            The supermin package manager installs packages from
+            the build host and only supports <package> elements.
+            The following elements are not supported:
+
+            {0}
+
+            Please replace collections and products by the packages
+            they provide using <package> elements and delete the
+            package exclusions.
+        '''
+        )
+        if self.xml_state.get_package_manager() == 'supermin':
+            unsupported = {
+                'namedCollection': self.xml_state.get_bootstrap_collections()
+                + self.xml_state.get_system_collections(),
+                'product': self.xml_state.get_bootstrap_products()
+                + self.xml_state.get_system_products(),
+                'ignore': self.xml_state.get_bootstrap_ignore_packages()
+                + self.xml_state.get_system_ignore_packages(),
+            }
+            unsupported_elements = [
+                '<{0}>: {1}'.format(element, ', '.join(sorted(set(names))))
+                for element, names in unsupported.items()
+                if names
+            ]
+            if unsupported_elements:
+                raise KiwiRuntimeError(
+                    message.format(os.linesep.join(unsupported_elements))
+                )
 
     @staticmethod
     def check_target_dir_on_unsupported_filesystem(target_dir: str) -> None:

@@ -63,6 +63,7 @@ class PackageManager(metaclass=ABCMeta):
             'pacman': ['pacman', 'Pacman'],
             'apt': ['apt', 'Apt'],
             'apk': ['apk', 'Apk'],
+            'supermin': ['supermin', 'Supermin'],
         }
         try:
             module_namespace, module_name = name_map[package_manager_name]

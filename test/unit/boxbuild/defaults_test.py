@@ -66,10 +66,25 @@ class TestBoxBuildDefaults:
         assert mock_Path.call_args_list == [
             call('some'),
             call('some/result.log'),
+            call('some/result.code'),
         ]
+        mock_Path.return_value.unlink.assert_called_once_with(missing_ok=True)
         mock_Path.side_effect = Exception('some error')
         with raises(KiwiBoxTargetPathError):
             BoxBuildDefaults.create_build_target_dir('some')
+
+    def test_create_build_target_dir_removes_former_result(self, tmp_path):
+        (tmp_path / 'result.code').write_text('0\n')
+        BoxBuildDefaults.create_build_target_dir(str(tmp_path))
+        assert not (tmp_path / 'result.code').exists()
+        assert (tmp_path / 'result.log').exists()
+
+    def test_read_build_exit_code(self, tmp_path):
+        assert (
+            BoxBuildDefaults.read_build_exit_code('../data/boxbuild/target')
+            == 1
+        )
+        assert BoxBuildDefaults.read_build_exit_code(str(tmp_path)) is None
 
     def test_is_box_kernel_tarball(self):
         for name in [
