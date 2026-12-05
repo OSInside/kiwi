@@ -74,6 +74,10 @@ class TestCommandProcess:
         # without progress events the progress is complete at the end
         assert progress.update.call_args_list == [call(task, completed=1000)]
         assert 'installed' not in self._caplog.text
+        # in plain mode, e.g with --debug, there is no progress display
+        with patch.object(KiwiConsole, 'plain', True):
+            process.poll_show_progress(lambda line: None, ['install'], True)
+        assert mock_Progress.call_args.kwargs['disable'] is True
 
     @patch('kiwi.command_process.Progress')
     @patch('kiwi.command.Command')

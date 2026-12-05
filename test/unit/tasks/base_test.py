@@ -17,6 +17,7 @@ class TestCliTask:
     def inject_fixtures(self, caplog):
         self._caplog = caplog
 
+    @patch('kiwi.logger_console.KiwiConsole.set_plain')
     @patch('kiwi.logger.Logger.setLogLevel')
     @patch('kiwi.logger.Logger.setLogFlag')
     @patch('kiwi.logger.Logger.set_logfile')
@@ -35,6 +36,7 @@ class TestCliTask:
         mock_setlog,
         mock_setLogFlag,
         mock_setLogLevel,
+        mock_set_plain,
     ):
         Defaults.set_platform_name('x86_64')
         mock_global_args.return_value = {
@@ -67,6 +69,8 @@ class TestCliTask:
             call(logging.CRITICAL, except_for=['file', 'socket']),
         ]
         mock_setLogFlag.assert_called_once_with('run-scripts-in-screen')
+        # the debug output is plain, no colors and ASCII only
+        mock_set_plain.assert_called_once_with()
         mock_setlog.assert_called_once_with('stdout')
         mock_runtime_config.assert_called_once_with()
 
@@ -87,6 +91,7 @@ class TestCliTask:
             call(logging.DEBUG, only_for=['file', 'socket']),
         ]
 
+    @patch('kiwi.logger_console.KiwiConsole.set_plain')
     @patch('kiwi.logger.Logger.setLogLevel')
     @patch('kiwi.logger.Logger.setLogFlag')
     @patch('kiwi.logger.Logger.set_logfile')
@@ -106,6 +111,7 @@ class TestCliTask:
         mock_setlog,
         mock_setLogFlag,
         mock_setLogLevel,
+        mock_set_plain,
     ):
         self.setup()
 
@@ -158,6 +164,33 @@ class TestCliTask:
         }
         self.task = CliTask()
         mock_setLogLevel.assert_called_once_with(20)
+
+    @patch('kiwi.logger_console.KiwiConsole.set_plain')
+    @patch('kiwi.logger.Logger.setLogLevel')
+    @patch('kiwi.cli.Cli.load_command')
+    @patch('kiwi.cli.Cli.get_command_args')
+    @patch('kiwi.cli.Cli.get_global_args')
+    @patch('kiwi.runtime_config.RuntimeConfig')
+    def test_debug_output_plain_without_task_setup(
+        self,
+        mock_runtime_config,
+        mock_global_args,
+        mock_command_args,
+        mock_load_command,
+        mock_setLogLevel,
+        mock_set_plain,
+    ):
+        mock_global_args.return_value = {
+            '--debug': True,
+            '--setenv': [],
+        }
+        mock_command_args.return_value = {}
+        CliTask(should_perform_task_setup=False)
+        # the debug output is plain before the runtime config is read,
+        # which happens before the task setup, see App
+        mock_set_plain.assert_called_once_with()
+        assert not mock_setLogLevel.called
+        mock_runtime_config.assert_called_once_with()
 
     def test_eleventuple_token(self):
         assert self.task.eleventuple_token(

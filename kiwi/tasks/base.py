@@ -23,6 +23,7 @@ from operator import attrgetter
 
 # project
 from kiwi.cli import Cli
+from kiwi.logger_console import KiwiConsole
 from kiwi.xml_state import XMLState
 from kiwi.xml_description import XMLDescription
 from kiwi.runtime_checker import RuntimeChecker
@@ -61,6 +62,13 @@ class CliTask:
 
         # get global args
         self.global_args = self.cli.get_global_args()
+
+        # debug output is console friendly, no colors and ASCII only.
+        # This applies before anything is logged, also without the
+        # task setup, e.g on reading the runtime config to find the
+        # task, see App
+        if self.global_args.get('--debug'):
+            KiwiConsole.set_plain()
 
         # initialize generic runtime check dicts
         self.checks_before_command_args: Dict[str, List[str]] = {

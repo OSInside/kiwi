@@ -18,7 +18,7 @@
 import sys
 import time
 import logging
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Dict, Optional, TextIO, Tuple
 
 from rich.console import Console
 from rich.text import Text
@@ -71,6 +71,29 @@ ITEM_KEY_WIDTH = 17
 ACTION_END_MINIMUM_SECONDS = 3.0
 
 
+def create_console(
+    file: Optional[TextIO], color_system: Optional[str] = 'auto'
+) -> Console:
+    """
+    Rich console for the kiwi output
+
+    :param file: file object the console writes to
+    :param str color_system:
+        rich color system, auto detects it from the console,
+        None writes no colors and styles
+
+    :return: rich console
+
+    :rtype: Console
+    """
+    return Console(
+        file=file,
+        highlight=False,
+        soft_wrap=True,
+        color_system=color_system,  # type: ignore[arg-type]
+    )
+
+
 class KiwiConsole:
     """
     **Console for the kiwi log and progress output**
@@ -79,29 +102,46 @@ class KiwiConsole:
     same rich consoles, such that log messages are shown above a
     running progress display instead of breaking it up. Colors are
     used if the console is a terminal and the NO_COLOR environment
-    variable is not set
+    variable is not set. In plain mode, e.g with --debug, the output
+    uses no colors and no multibyte characters, see set_plain
     """
 
-    stdout: Console = Console(
-        file=sys.__stdout__, highlight=False, soft_wrap=True
-    )
-    stderr: Console = Console(
-        file=sys.__stderr__, highlight=False, soft_wrap=True
-    )
+    plain: bool = False
+    stdout: Console = create_console(sys.__stdout__)
+    stderr: Console = create_console(sys.__stderr__)
 
     @classmethod
     def colors_enabled(cls) -> bool:
         """
         Colors are used on the console
 
-        :return: True if stdout is a terminal and NO_COLOR is not set
+        :return:
+            True if stdout is a terminal with colors, NO_COLOR
+            is not set and plain mode is not active
 
         :rtype: bool
         """
-        return cls.stdout.is_terminal and not cls.stdout.no_color
+        return (
+            not cls.plain and cls.stdout.is_terminal and not cls.stdout.no_color
+        )
 
-    @staticmethod
-    def symbols(console: Console) -> Dict[str, str]:
+    @classmethod
+    def set_plain(cls, plain: bool = True) -> None:
+        """
+        Plain console output without colors and styles, using only
+        ASCII characters, e.g for the debug output which is often
+        captured or written to consoles which can't show multibyte
+        characters
+
+        :param bool plain: plain mode
+        """
+        cls.plain = plain
+        color_system = None if plain else 'auto'
+        cls.stdout = create_console(sys.__stdout__, color_system)
+        cls.stderr = create_console(sys.__stderr__, color_system)
+
+    @classmethod
+    def symbols(cls, console: Console) -> Dict[str, str]:
         """
         Symbols to group the output on the given console
 
@@ -111,7 +151,7 @@ class KiwiConsole:
 
         :rtype: dict
         """
-        if 'utf' in (console.encoding or '').lower():
+        if not cls.plain and 'utf' in (console.encoding or '').lower():
             return SYMBOLS['unicode']
         return SYMBOLS['ascii']
 
