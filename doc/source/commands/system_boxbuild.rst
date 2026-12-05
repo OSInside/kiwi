@@ -167,7 +167,8 @@ Virtual Machine
      - Description
    * - ``--box-memory <memory>``
      - The main memory, passed to the QEMU option `-m`, for example `8G`.
-       Default: the memory of the box, 8096M for the {kiwi} boxes.
+       Without a unit the size is in MiB. Default: the memory of the box,
+       8096M for the {kiwi} boxes.
    * - ``--box-smp-cpus <number>``
      - The number of CPUs. Default: the processors of the box, 4 for
        the {kiwi} boxes.
@@ -477,7 +478,8 @@ can be built on the system itself and imported for later
    architecture to the build host, which must be rpm based. All
    packages listed in the :file:`appliance.kiwi` of the box
    description, as well as `supermin`, must be installed on the build
-   host, for example from the installation media.
+   host, for example from the installation media. Their files are
+   copied as they are on the build host, check them with `rpm -V`.
 
 2. Import the results of the box build with ``--import``. This writes
    a box configuration, which refers to the results of the build as
@@ -486,7 +488,7 @@ can be built on the system itself and imported for later
 Example box descriptions for this procedure are in the {kiwi} git
 repository at :file:`boxes/airgapped`:
 :file:`boxes/airgapped/tumbleweed` for an openSUSE Tumbleweed build
-host and :file:`boxes/airgapped/fedora` for a Fedora Rawhide build
+host and :file:`boxes/airgapped/universal` for a Fedora Rawhide build
 host. They provide the profiles of a box as described in
 :ref:`db_kiwi_system_boxbuild_own_boxes`, and refer to shared files of
 the :file:`boxes` directory by symbolic links, therefore build them
@@ -500,7 +502,8 @@ Build the `System` and the `Kernel` profile into one target directory.
 The `Container` profile is optional, build it for a box that is used
 with ``--container``. With ``--allow-existing-root``, the builds after
 the first one reuse the root directory of the former build in the
-target directory:
+target directory. The loop stops at the first failed build, a later
+profile must not build on top of the root directory of a failed build:
 
 .. code:: bash
 
@@ -509,16 +512,16 @@ target directory:
    $ for profile in System Kernel Container; do
          sudo kiwi-ng --profile ${profile} system build \
              --description boxes/airgapped/tumbleweed \
-             --target-dir /tmp/my-box --allow-existing-root
+             --target-dir /tmp/my-box --allow-existing-root || break
      done
 
 The target directory then contains the box files: the :file:`.qcow2`
 disk of the `System` profile, the :file:`.tar.xz` archive with the
 kernel and the initrd of the `Kernel` profile and the
-:file:`.docker.tar` container archive of the `Container` profile, for
-example :file:`TumbleWeed-Box.x86_64-{version}.qcow2`,
+:file:`.docker.tar.xz` container archive of the `Container` profile,
+for example :file:`TumbleWeed-Box.x86_64-{version}.qcow2`,
 :file:`TumbleWeed-Box.x86_64-{version}.tar.xz` and
-:file:`TumbleWeed-Box.x86_64-{version}.docker.tar`, where `{version}`
+:file:`TumbleWeed-Box.x86_64-{version}.docker.tar.xz`, where `{version}`
 is the `version` of :file:`appliance.kiwi`.
 
 Importing the Box
@@ -540,7 +543,7 @@ needed if the names of the box files changed, for example by a new
 `version`. If the target directory contains a container archive, it is
 added to the box as well, `container` of the box then refers to it as
 local file, for example
-`file:///tmp/my-box/TumbleWeed-Box.x86_64-{version}.docker.tar`. With
+`file:///tmp/my-box/TumbleWeed-Box.x86_64-{version}.docker.tar.xz`. With
 ``--container``, the import requires the container archive and loads
 it instead of fetching the VM box:
 

@@ -851,6 +851,7 @@ class k_packagemanager_content(object):
     DNF_5 = 'dnf5'
     MICRODNF = 'microdnf'
     PACMAN = 'pacman'
+    SUPERMIN = 'supermin'
 
 
 class k_source(GeneratedsSuper):

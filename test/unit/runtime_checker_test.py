@@ -173,6 +173,71 @@ class TestRuntimeChecker:
         with raises(KiwiRuntimeError):
             self.runtime_checker.check_repositories_configured()
 
+    @patch('kiwi.runtime_checker.Command.run')
+    @patch('kiwi.runtime_checker.Path.which')
+    def test_check_supermin_used_on_rpm_based_host(
+        self, mock_which, mock_command_run
+    ):
+        # not supermin, nothing to check
+        self.runtime_checker.check_supermin_used_on_rpm_based_host()
+        mock_which.assert_not_called()
+
+        self.xml_state.get_package_manager = Mock(return_value='supermin')
+        mock_which.return_value = None
+        with raises(KiwiRuntimeError):
+            self.runtime_checker.check_supermin_used_on_rpm_based_host()
+
+        mock_which.return_value = '/usr/bin/supermin'
+        mock_command_run.return_value = Mock(
+            output='arch/pacman\tnot-detected\n'
+            'debian/dpkg\tdetected\n'
+            'fedora/rpm\tnot-detected\n'
+        )
+        with raises(KiwiRuntimeError) as issue:
+            self.runtime_checker.check_supermin_used_on_rpm_based_host()
+        assert 'debian/dpkg' in str(issue.value)
+        mock_command_run.assert_called_with(['supermin', '--list-drivers'])
+
+        mock_command_run.return_value = Mock(
+            output='\narch/pacman\tnot-detected\nopensuse/rpm\tdetected\n'
+        )
+        self.runtime_checker.check_supermin_used_on_rpm_based_host()
+
+    def test_check_package_requests_supported_by_supermin(self):
+        self.xml_state.get_bootstrap_collections = Mock(
+            return_value=['bootstrap-collection']
+        )
+        self.xml_state.get_system_collections = Mock(return_value=['base'])
+        self.xml_state.get_bootstrap_products = Mock(return_value=[])
+        self.xml_state.get_system_products = Mock(return_value=['openSUSE'])
+        self.xml_state.get_bootstrap_ignore_packages = Mock(
+            return_value=['foo']
+        )
+        self.xml_state.get_system_ignore_packages = Mock(return_value=['foo'])
+        # not supermin, all requests are fine
+        self.runtime_checker.check_package_requests_supported_by_supermin()
+        self.xml_state.get_package_manager = Mock(return_value='supermin')
+        with raises(KiwiRuntimeError) as issue:
+            self.runtime_checker.check_package_requests_supported_by_supermin()
+        assert '<namedCollection>: base, bootstrap-collection' in str(
+            issue.value
+        )
+        assert '<product>: openSUSE' in str(issue.value)
+        assert '<ignore>: foo\n' in str(issue.value)
+        self.xml_state.get_bootstrap_collections = Mock(return_value=[])
+        self.xml_state.get_system_collections = Mock(return_value=[])
+        self.xml_state.get_system_products = Mock(return_value=[])
+        self.xml_state.get_bootstrap_ignore_packages = Mock(return_value=[])
+        self.xml_state.get_system_ignore_packages = Mock(return_value=[])
+        self.runtime_checker.check_package_requests_supported_by_supermin()
+
+    def test_check_repositories_configured_supermin(self):
+        self.xml_state.get_package_manager = Mock(return_value='supermin')
+        with raises(KiwiRuntimeError):
+            self.runtime_checker.check_repositories_configured()
+        self.xml_state.delete_repository_sections()
+        self.runtime_checker.check_repositories_configured()
+
     def test_check_volume_setup_defines_reserved_labels(self):
         xml_state = XMLState(
             load_description('../data/example_runtime_checker_config.xml'),

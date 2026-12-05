@@ -53,6 +53,15 @@ class TestBoxBuild:
     def inject_fixtures(self, caplog):
         self._caplog = caplog
 
+    @fixture(autouse=True)
+    def mock_build_exit_code(self):
+        with patch(
+            'kiwi.boxbuild.box_build.BoxBuildDefaults.read_build_exit_code'
+        ) as mock_read_build_exit_code:
+            mock_read_build_exit_code.return_value = 0
+            self.mock_read_build_exit_code = mock_read_build_exit_code
+            yield
+
     @patch('os.environ')
     @patch('os.system')
     @patch('kiwi.boxbuild.box_build.BoxBuildDefaults.create_build_target_dir')
@@ -64,6 +73,7 @@ class TestBoxBuild:
         mock_os_system,
         mock_os_environ,
     ):
+        mock_os_system.return_value = 0
         mock_path_which.return_value = 'qemu-system-x86_64'
         command = [
             'system',
@@ -99,8 +109,10 @@ class TestBoxBuild:
         mock_os_system,
         mock_os_environ,
     ):
+        mock_os_system.return_value = 0
         mock_path_which.return_value = 'qemu-system-x86_64'
-        with raises(KiwiBoxBuildError):
+        self.mock_read_build_exit_code.return_value = 1
+        with raises(KiwiBoxBuildError, match='Box build failed'):
             self.build.run(
                 [
                     '--type',
@@ -113,6 +125,67 @@ class TestBoxBuild:
                     '../data/boxbuild/target',
                 ]
             )
+        self.mock_read_build_exit_code.assert_called_once_with(
+            '../data/boxbuild/target'
+        )
+        assert self.build.kiwi_exit == 1
+
+    @patch('os.environ')
+    @patch('os.system')
+    @patch('kiwi.boxbuild.box_build.BoxBuildDefaults.create_build_target_dir')
+    @patch('kiwi.boxbuild.box_build.Path.which')
+    def test_raises_on_qemu_error(
+        self,
+        mock_path_which,
+        mock_create_build_target_dir,
+        mock_os_system,
+        mock_os_environ,
+    ):
+        mock_path_which.return_value = 'qemu-system-x86_64'
+        # wait status of a qemu process which exited with 1
+        mock_os_system.return_value = 256
+        with raises(KiwiBoxBuildError, match='qemu exit code: 1'):
+            self.build.run(
+                [
+                    'system',
+                    'build',
+                    '--description',
+                    'desc',
+                    '--target-dir',
+                    'target',
+                ]
+            )
+        # the result of the box is not evaluated, the box did not run
+        assert not self.mock_read_build_exit_code.called
+        # the host ssh forwarding thread stops on any kiwi exit code
+        assert self.build.kiwi_exit == 1
+
+    @patch('os.environ')
+    @patch('os.system')
+    @patch('kiwi.boxbuild.box_build.BoxBuildDefaults.create_build_target_dir')
+    @patch('kiwi.boxbuild.box_build.Path.which')
+    def test_raises_on_missing_build_result(
+        self,
+        mock_path_which,
+        mock_create_build_target_dir,
+        mock_os_system,
+        mock_os_environ,
+    ):
+        mock_os_system.return_value = 0
+        mock_path_which.return_value = 'qemu-system-x86_64'
+        self.mock_read_build_exit_code.return_value = None
+        with raises(KiwiBoxBuildError, match='Box build did not run'):
+            self.build.run(
+                [
+                    'system',
+                    'build',
+                    '--description',
+                    'desc',
+                    '--target-dir',
+                    'target',
+                ]
+            )
+        assert self.build.kiwi_exit == 1
 
     @patch('os.environ')
     @patch('os.system')
@@ -125,6 +198,7 @@ class TestBoxBuild:
         mock_os_system,
         mock_os_environ,
     ):
+        mock_os_system.return_value = 0
         mock_path_which.return_value = 'qemu-system-x86_64'
         self.build.ssh_port = 'bogus'
         with raises(KiwiBoxSSHPortInvalid):
@@ -153,6 +227,7 @@ class TestBoxBuild:
         mock_os_system,
         mock_os_environ,
     ):
+        mock_os_system.return_value = 0
         mock_path_which.return_value = 'qemu-system-x86_64'
         self.box.fetch.side_effect = Exception('error')
         with raises(KiwiBoxDownloadError):
@@ -181,6 +256,7 @@ class TestBoxBuild:
         mock_os_system,
         mock_os_environ,
     ):
+        mock_os_system.return_value = 0
         mock_path_which.return_value = 'qemu-system-x86_64'
         self.build.run(
             [
@@ -241,6 +317,7 @@ class TestBoxBuild:
         mock_os_system,
         mock_os_environ,
     ):
+        mock_os_system.return_value = 0
         mock_path_which.return_value = 'qemu-system-x86_64'
         self.build.run(
             [
@@ -274,6 +351,7 @@ class TestBoxBuild:
         mock_os_system,
         mock_os_environ,
     ):
+        mock_os_system.return_value = 0
         mock_path_which.return_value = 'qemu-system-aarch64'
         self.build_arm.run(
             [
@@ -334,6 +412,7 @@ class TestBoxBuild:
         mock_os_system,
         mock_os_environ,
     ):
+        mock_os_system.return_value = 0
         mock_path_which.return_value = None
         with raises(KiwiBoxQEMUBinaryNotFound):
             self.build.run(
@@ -378,6 +457,7 @@ class TestBoxBuild:
         mock_os_system,
         mock_os_environ,
     ):
+        mock_os_system.return_value = 0
         path_which_results = [None, 'qemu-system-x86_64']
 
         def path_which(name, lookup=None):
@@ -431,6 +511,8 @@ class TestBoxBuild:
         mock_os_system,
         mock_os_environ,
     ):
+        mock_os_system.return_value = 0
+
         def abs_path(arg):
             return 'abspath/{0}'.format(arg)
 
@@ -566,6 +648,8 @@ class TestBoxBuild:
         mock_time_sleep,
         mock_pwd_getpwuid,
     ):
+        mock_os_system.return_value = 0
+
         def command_run(args, raise_on_error=True):
             if args[0] == 'ssh':
                 raise Exception

@@ -239,6 +239,62 @@ table shows which package manager is connected to which distributor:
 +--------------+-----------------+
 | Alpine Linux | apk             |
 +--------------+-----------------+
+| Build host   | supermin        |
++--------------+-----------------+
+
+The `supermin` package manager creates the root tree from packages
+which are installed on the build host, using
+`supermin --prepare --use-installed` followed by
+`supermin --build -f chroot`. This allows image builds without access
+to a remote repository, for example in an airgapped environment. The
+packages from the `bootstrap` and the `image` packages sections are
+installed in one step. The root tree is built in a temporary directory
+and synced into the image root, on top of existing content, for
+example from a `derived_from` container image or an existing root
+directory used with `--allow-existing-root`. Afterwards {kiwi} adds
+the packages supermin used to the rpm database of the image root.
+The package headers are taken from the rpm database of the build host.
+Existing entries of the image rpm database are kept, entries of other
+versions of the installed packages are deleted. The following
+restrictions apply:
+
+* Only rpm based build hosts are supported, because the package
+  headers and scripts are taken from the rpm database of the build
+  host. {kiwi} checks that `supermin --list-drivers` reports a detected
+  rpm driver.
+* All packages must be installed on the build host. The image is
+  identical in distribution, version and architecture to the build host.
+* Repositories are not supported, a `repository` element is an error.
+* Collections (`namedCollection`), products and package exclusions
+  (`ignore`) are not supported.
+* Packages can't be added to the existing root tree, deleted or
+  updated. `type="delete"` and `type="uninstall"` package sections and
+  the `--add-package` and `--delete-package` options are not supported.
+  Use `--add-bootstrap-package` to add packages.
+* supermin copies the files of the packages but does not call the
+  package scripts. {kiwi} calls the `%pretrans`, `%pre`, `%post` and
+  `%posttrans` scripts of all packages in the image root (chroot)
+  afterwards, in the image phase. The scripts are taken from the
+  rpm database of the image root. The scripts of dependencies
+  which are not listed in the image description are called first,
+  followed by the scripts of the listed packages in the order of the
+  image description, bootstrap packages first. As in an rpm
+  transaction, all `%pretrans` scripts are called first and all
+  `%posttrans` scripts last. A failing script is reported as a warning.
+  Triggers are not called. Lua scripts are called with `rpmlua`, which
+  requires the `rpm` package in the image.
+* Dependencies are resolved from the requirements (`Requires`) of the
+  packages only. Recommended packages are not installed, unlike for
+  example with zypper. Packages which the image needs but are only
+  recommended, for example `shadow` for the `users` element on
+  openSUSE, must be listed in the image description.
+* The package files are copied from the build host as they are
+  installed there. Configuration files modified on the build host
+  are reported as modified by `rpm -V` in the image. Files missing on
+  the build host are missing in the image as well, for example files
+  of an rpm package which were removed by a `pip install` into the
+  system site-packages. Check the packages on the build host with
+  `rpm -V`.
 
 In general, the specification of one preferences section is sufficient.
 However, it’s possible to specify multiple preferences sections and
@@ -1909,9 +1965,11 @@ Set up software sources for the image.
 The repository element specifies the location and type of a
 repository to be used by the package manager as a package installation
 source. It is optional and may be provided multiple times, but at least one
-repository is required for {kiwi} to be able to install software.
-{kiwi} supports apk, apt, dnf4, dnf5, microdnf, pacman, and zypper as
-package managers, specified via the packagemanager element.
+repository is required for {kiwi} to be able to install software,
+except for the supermin package manager, which does not support
+repositories. {kiwi} supports apk, apt, dnf4, dnf5, microdnf, pacman,
+supermin, and zypper as package managers, specified via the
+packagemanager element.
 The repository element has the following optional attributes:
 
 alias="name"

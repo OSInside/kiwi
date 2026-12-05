@@ -998,7 +998,8 @@ div {
 #
 div {
     k.packagemanager.content =
-        "apk" | "apt" | "zypper" | "dnf4" | "dnf5" | "microdnf" | "pacman"
+        "apk" | "apt" | "zypper" | "dnf4" | "dnf5" | "microdnf" | "pacman" |
+        "supermin"
     k.packagemanager.attlist = empty
     k.packagemanager =
         ## Name of the Package Manager

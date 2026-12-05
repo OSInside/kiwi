@@ -141,6 +141,10 @@ class TestXMLState:
             'apk-tools',
             'filesystem',
         ]
+        self.state.get_package_manager = Mock(return_value="supermin")
+        assert self.state.get_bootstrap_packages() == [
+            'filesystem',
+        ]
 
     def test_get_system_packages(self):
         assert self.state.get_system_packages() == [
