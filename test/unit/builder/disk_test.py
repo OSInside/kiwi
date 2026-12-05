@@ -2352,6 +2352,8 @@ class TestDiskBuilder:
 
     def _setup_repart_builder(self):
         self.disk_builder.disk_builder = 'systemd-repart'
+        # the root tree and the staging directory do not exist
+        self.disk_builder._set_staging_root_mode = Mock()
         self.disk_builder.bootloader = 'systemd_boot'
         self.disk_builder.initrd_system = 'dracut'
         self.disk_builder.requested_filesystem = 'ext4'
@@ -2382,6 +2384,15 @@ class TestDiskBuilder:
         kiwi.builder.disk.create_boot_loader_config.return_value.__enter__.return_value = (
             self.bootloader_config
         )
+
+    def test_set_staging_root_mode(self, tmp_path):
+        root_dir = tmp_path / 'root'
+        staging_root = tmp_path / 'staging'
+        root_dir.mkdir(mode=0o555)
+        staging_root.mkdir(mode=0o700)
+        self.disk_builder.root_dir = format(root_dir)
+        self.disk_builder._set_staging_root_mode(format(staging_root))
+        assert staging_root.stat().st_mode & 0o7777 == 0o555
 
     def test_create_disk_repart_unsupported(self):
         self.disk_builder.disk_builder = 'systemd-repart'
@@ -2714,6 +2725,9 @@ class TestDiskBuilder:
             call('root_dir/', 'staging'),
             call('root_dir/image/', 'staging/image'),
         ]
+        self.disk_builder._set_staging_root_mode.assert_called_once_with(
+            'staging'
+        )
         self.setup.call_disk_script.assert_called_once_with(
             root_is_mountpoint=False
         )
