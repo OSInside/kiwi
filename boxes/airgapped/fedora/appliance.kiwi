@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+    Airgapped VM for kiwi boxed build on Fedora Rawhide
+
+    The supermin package manager creates the image from the packages
+    installed on the build host, no repository is used. All packages
+    listed below, and their dependencies, must be installed on the
+    build host. The image is identical in distribution, version and
+    architecture to the build host, which must be rpm based.
+-->
+
+<image schemaversion="8.5" name="Supermin-Box">
+    <description type="system">
+        <author>Marcus Schäfer</author>
+        <contact>marcus.schaefer@gmail.com</contact>
+        <specification>Airgapped VM for kiwi boxed build (build host distribution)</specification>
+    </description>
+    <profiles>
+        <profile name="Kernel" description="Provides kernel for kvm boot"/>
+        <profile name="System" description="Provides system for kvm boot"/>
+        <profile name="Container" description="Provides system for podman"/>
+    </profiles>
+    <preferences>
+        <version>1.43.0</version>
+        <packagemanager>supermin</packagemanager>
+        <timezone>UTC</timezone>
+    </preferences>
+    <preferences profiles="Container">
+        <type image="docker">
+            <containerconfig name="universal">
+                <entrypoint execute="/usr/lib/systemd/systemd"/>
+            </containerconfig>
+        </type>
+    </preferences>
+    <preferences profiles="Kernel">
+        <type image="pxe" initrd_system="dracut"/>
+    </preferences>
+    <preferences profiles="System" arch="s390x">
+        <type
+            image="oem"
+            filesystem="ext4"
+            bootpartition="false"
+            format="qcow2"
+            kernelcmdline="console=ttyS0"
+        >
+            <oemconfig>
+                <oem-resize>false</oem-resize>
+            </oemconfig>
+            <bootloader name="zipl" timeout="10"/>
+            <size unit="G">50</size>
+        </type>
+    </preferences>
+    <preferences profiles="System" arch="ppc64le">
+        <type
+            image="oem"
+            filesystem="btrfs"
+            firmware="ofw"
+            format="qcow2"
+            formatoptions="preallocation=metadata,compat=1.1,lazy_refcounts=on"
+            kernelcmdline="console=hvc0"
+        >
+            <oemconfig>
+                <oem-resize>false</oem-resize>
+            </oemconfig>
+            <bootloader name="grub2"/>
+            <size unit="G">50</size>
+        </type>
+    </preferences>
+    <preferences profiles="System" arch="x86_64,aarch64">
+        <type
+            image="oem"
+            filesystem="btrfs"
+            firmware="uefi"
+            format="qcow2"
+            disk_builder="systemd-repart"
+            eficsm="false"
+            efipartsize="100"
+            formatoptions="preallocation=metadata,compat=1.1,lazy_refcounts=on"
+            kernelcmdline="console=hvc0"
+        >
+            <oemconfig>
+                <oem-resize>false</oem-resize>
+            </oemconfig>
+            <bootloader name="grub2"/>
+            <size unit="G">50</size>
+        </type>
+    </preferences>
+    <users>
+        <user password="$1$wYJUgpM5$RXMMeASDc035eX.NbYWFl0" home="/root" name="root" groups="root"/>
+    </users>
+    <packages type="image">
+        <package name="rpm-build"/>
+        <package name="shadow"/>
+        <package name="apk-tools"/>
+        <package name="selinux-policy-targeted"/>
+        <package name="dhclient"/>
+        <package name="glibc-all-langpacks"/>
+        <package name="tzdata"/>
+        <package name="dbus-daemon"/>
+        <package name="util-linux-core"/>
+        <package name="lvm2"/>
+        <package name="xfsprogs"/>
+        <package name="e2fsprogs"/>
+        <package name="btrfs-progs"/>
+        <package name="python3-kiwi"/>
+        <package name="python3-pip"/>
+        <package name="git-core"/>
+        <package name="python3-build"/>
+        <package name="python3-installer"/>
+        <package name="python3-poetry-core"/>
+        <package name="python3-wheel"/>
+        <package name="zypper"/>
+        <package name="pacman"/>
+        <package name="dpkg"/>
+        <package name="apt"/>
+        <package name="procps"/>
+        <package name="buildah"/>
+        <package name="skopeo"/>
+        <package name="python3-devel"/>
+        <package name="libxml2-devel"/>
+        <package name="libxslt-devel"/>
+        <package name="enchant-devel"/>
+        <package name="enchant"/>
+        <package name="gcc"/>
+        <package name="make"/>
+        <package name="s390utils" arch="s390x"/>
+        <package name="mariadb-connector-c-config" arch="s390x"/>
+        <package name="syslinux" arch="x86_64"/>
+        <package name="kiwi-systemdeps"/>
+        <package name="fuse3"/>
+        <package name="fuse-common"/>
+        <package name="netcat"/>
+        <package name="zstd"/>
+        <package name="audit"/>
+        <package name="eif_build"/>
+        <package name="distribution-gpg-keys"/>
+        <package name="kbd"/>
+        <package name="systemd-udev"/>
+        <archive name="box-key-unsafe.tgz"/>
+    </packages>
+    <packages type="image" profiles="Kernel,System">
+        <package name="grub2" arch="x86_64,aarch64,ppc64le"/>
+        <package name="grubby"/>
+        <package name="kernel"/>
+        <package name="dracut-kiwi-oem-repart"/>
+        <package name="dracut-kiwi-oem-dump"/>
+        <package name="shim" arch="x86_64"/>
+        <package name="grub2-efi-x64-modules" arch="x86_64"/>
+        <package name="grub2-efi-x64" arch="x86_64"/>
+        <package name="shim-signed-aa64" arch="aarch64"/>
+        <package name="grub2-efi-aa64" arch="aarch64"/>
+        <package name="grub2-efi-aa64-modules" arch="aarch64"/>
+        <package name="openssh"/>
+        <package name="openssh-server"/>
+        <package name="sshfs"/>
+        <package name="systemd-resolved"/>
+        <package name="systemd-networkd"/>
+    </packages>
+    <packages type="bootstrap">
+        <package name="filesystem"/>
+        <package name="basesystem"/>
+    </packages>
+</image>
