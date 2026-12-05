@@ -1198,21 +1198,41 @@ class Cli:
             Optional[str],
             typer.Option(
                 help='<name> Name of the box to use for the build process. '
-                'With --fetch the name of the box to fetch.',
+                'With --fetch the name of the box to fetch, with '
+                '--import the name of the imported box.',
             ),
         ] = None,
         fetch: Annotated[
             Optional[bool],
             typer.Option(
                 '--fetch',
+                callback=mutually_exclusive('fetch', 'import_file'),
                 help='Fetch the box given by --box into the local box '
                 'cache without building. The box is downloaded, or '
                 'updated if a new version is available, and verified. '
                 'The box architecture options are taken into account. '
                 'With --container the box container is pulled by podman '
-                'instead.',
+                'instead. This option is mutually exclusive with --import.',
             ),
         ] = False,
+        import_file: Annotated[
+            Optional[Path],
+            typer.Option(
+                '--import',
+                callback=mutually_exclusive('fetch', 'import_file'),
+                help='<file> Box system image file in qcow2 format to '
+                'import into the local box cache without building, e.g. '
+                'for builds without network access. The box is added under '
+                'the name given by --box to the boxes config file given by '
+                '--box-config, both are required. The kernel and initrd are '
+                'extracted from the partition with the filesystem label ROOT, '
+                'the kernel command line from the grub config on it. '
+                'With --container the file is an OCI container archive, '
+                'loaded by podman, and the loaded image is added as box '
+                'container instead. '
+                'This option is mutually exclusive with --fetch.',
+            ),
+        ] = None,
         list_boxes: Annotated[
             Optional[bool],
             typer.Option('--list-boxes', help='show available build boxes.'),
@@ -1443,6 +1463,7 @@ class Cli:
         Cli.subcommand_args['boxbuild'] = {
             '--box': box,
             '--fetch': fetch,
+            '--import': Cli._as_path_name(import_file),
             '--list-boxes': list_boxes,
             '--box-config': Cli._as_path_name(box_config),
             '--box-memory': box_memory,

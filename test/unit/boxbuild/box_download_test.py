@@ -396,3 +396,19 @@ class TestBoxDownload:
         assert self.box.fetch_container() == 'some'
         with raises(KiwiBoxDownloadError):
             self.box.fetch_container(raise_on_error=True)
+
+    def test_fetch_imported(self):
+        self.box.box_config.box_arch_config['source'] = ''
+        with patch(
+            'kiwi.boxbuild.box_download.FetchFiles'
+        ) as mock_FetchFiles, patch('os.path.exists', return_value=True):
+            assert self.box.fetch() == self.result
+        assert not mock_FetchFiles.return_value.wget.called
+        assert not self.box_stage.commit.called
+
+    def test_fetch_imported_system_not_found(self):
+        self.box.box_config.box_arch_config['source'] = ''
+        with patch('os.path.exists', return_value=False):
+            with raises(KiwiBoxDownloadError) as issue:
+                self.box.fetch()
+        assert 'import the box again' in format(issue.value)

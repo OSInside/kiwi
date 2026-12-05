@@ -82,6 +82,8 @@ class BoxContainerBuild:
         BoxBuildDefaults.create_build_target_dir(target_dir)
 
         container_name = self.box.fetch_container()
+        if not container_name:
+            raise KiwiBoxBuildError('No container configured for the box')
 
         container_cmdline = [
             'kiwi="{0}"'.format(' '.join(self.kiwi_build_command))

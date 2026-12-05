@@ -1,0 +1,13 @@
+box:
+- name: mybox
+  mem_mb: 8096M
+  processors: 4
+  console: hvc0
+  arch:
+  - name: x86_64
+    cmdline:
+    - root=/dev/vda3
+    - rd.plymouth=0
+    boxfiles:
+    - My-Box.x86_64-System.qcow2
+    use_initrd: true

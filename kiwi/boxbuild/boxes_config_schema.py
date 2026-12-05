@@ -55,12 +55,12 @@ schema = {
                             },
                             'source': {
                                 'type': 'string',
-                                'required': True,
+                                'required': False,
                                 'empty': False,
                             },
                             'packages_file': {
                                 'type': 'string',
-                                'required': True,
+                                'required': False,
                                 'empty': False,
                             },
                             'boxfiles': {
@@ -70,7 +70,7 @@ schema = {
                             },
                             'boxchecksums': {
                                 'type': 'list',
-                                'required': True,
+                                'required': False,
                                 'nullable': False,
                             },
                             'signing_key': {
@@ -80,7 +80,7 @@ schema = {
                             },
                             'container': {
                                 'type': 'string',
-                                'required': True,
+                                'required': False,
                                 'nullable': False,
                             },
                             'use_initrd': {'type': 'boolean', 'required': True},

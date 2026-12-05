@@ -17,6 +17,7 @@
 #
 import os
 import logging
+import platform
 from typing import Any, List
 
 # project
@@ -25,6 +26,7 @@ from kiwi.help import Help
 from kiwi.boxbuild.box_build import BoxBuild
 from kiwi.boxbuild.box_container_build import BoxContainerBuild
 from kiwi.boxbuild.box_download import BoxDownload
+from kiwi.boxbuild.box_import import BoxImport
 from kiwi.boxbuild.boxes_config import BoxesConfig
 
 from kiwi.exceptions import (
@@ -68,6 +70,9 @@ class SystemBoxbuildTask(CliTask):
                 )
             self._fetch_box(self.command_args['--box'], config_file)
 
+        elif self.command_args.get('--import'):
+            self._import_box(self.command_args['--import'], config_file)
+
         elif self.command_args.get('--box'):
             keep_open = bool(self.command_args.get('--box-debug'))
             kiwi_version = self.command_args.get('--kiwi-version')
@@ -75,12 +80,7 @@ class SystemBoxbuildTask(CliTask):
             shared_path = self.command_args.get('--shared-path')
 
             if self.command_args.get('--container'):
-                if self._get_box_arch():
-                    raise KiwiBoxBuildError(
-                        'Architecture selection is not supported in '
-                        'container mode, the box container always runs '
-                        'for the host architecture'
-                    )
+                self._check_no_container_arch()
                 box_container_build = BoxContainerBuild(
                     boxname=self.command_args['--box'],
                     config_file=config_file,
@@ -139,12 +139,7 @@ class SystemBoxbuildTask(CliTask):
         In container mode the box container is pulled by podman
         """
         if self.command_args.get('--container'):
-            if self._get_box_arch():
-                raise KiwiBoxBuildError(
-                    'Architecture selection is not supported in '
-                    'container mode, the box container always runs '
-                    'for the host architecture'
-                )
+            self._check_no_container_arch()
             box = BoxDownload(boxname, config_file=config_file)
             with log.step(f'Fetching {boxname} container box'):
                 if not box.fetch_container(raise_on_error=True):
@@ -161,6 +156,55 @@ class SystemBoxbuildTask(CliTask):
                         f'Failed to fetch box file(s): {issue}'
                     )
                 log.info(f'Box files in: {box.box_dir}')
+
+    def _import_box(self, import_file: str, config_file: str) -> None:
+        """
+        Import the box without building and add it to the boxes
+        config file under the name given by --box. The box system
+        image is imported into the local box cache. In container
+        mode the OCI container archive is loaded by podman
+        """
+        if not os.path.isfile(import_file):
+            raise KiwiBoxBuildError(
+                f'Box file to import not found: {import_file}'
+            )
+        boxname = self.command_args.get('--box')
+        if not boxname or not config_file:
+            raise KiwiBoxBuildError(
+                'Import of a box requires --box to name the box and '
+                '--box-config for the boxes config file the box is added to'
+            )
+        container = bool(self.command_args.get('--container'))
+        if container:
+            self._check_no_container_arch()
+        box = BoxImport(
+            boxname, self._get_box_arch() or platform.machine(), config_file
+        )
+        box_kind = 'container' if container else 'VM'
+        with log.step(f'Importing {boxname} {box_kind} box from {import_file}'):
+            try:
+                if container:
+                    box.import_container(import_file)
+                else:
+                    box.import_system(import_file)
+                    log.info(f'Box files in: {box.box_dir}')
+            except Exception as issue:
+                raise KiwiBoxDownloadError(
+                    f'Failed to import box file: {issue}'
+                )
+            log.info(
+                'Build with: --box {0} --box-config {1}{2}'.format(
+                    boxname, config_file, ' --container' if container else ''
+                )
+            )
+
+    def _check_no_container_arch(self) -> None:
+        if self._get_box_arch():
+            raise KiwiBoxBuildError(
+                'Architecture selection is not supported in '
+                'container mode, the box container always runs '
+                'for the host architecture'
+            )
 
     def _help(self) -> bool:
         if self.command_args.get('help'):

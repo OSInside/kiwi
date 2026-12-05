@@ -25,6 +25,23 @@ class TestBoxContainerBuild:
             'suse', config_file='my_boxes.yml'
         )
 
+    @patch('kiwi.boxbuild.box_build.BoxBuildDefaults.create_build_target_dir')
+    def test_run_no_container_configured(self, mock_create_build_target_dir):
+        # e.g an imported VM box has no container
+        self.box.fetch_container.return_value = ''
+        with raises(KiwiBoxBuildError) as issue:
+            self.build.run(
+                [
+                    'system',
+                    'build',
+                    '--description',
+                    'desc',
+                    '--target-dir',
+                    'target',
+                ]
+            )
+        assert format(issue.value) == 'No container configured for the box'
+
     @patch('os.path.exists')
     @patch('os.environ')
     @patch('os.system')

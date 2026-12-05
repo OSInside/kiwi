@@ -29,14 +29,19 @@ class BlockID:
     :param str device:
         block device node name name. The device can
         also be specified as UUID=<uuid>
+    :param bool sudo:
+        call blkid by sudo, which allows a user without
+        permission to read the device to retrieve its
+        information
 
     """
 
-    def __init__(self, device: str) -> None:
+    def __init__(self, device: str, sudo: bool = False) -> None:
+        self.blkid = ['sudo', 'blkid'] if sudo else ['blkid']
         uuid_format = re.match(r'^UUID=(.*)', device)
         if uuid_format:
             blkid_result = Command.run(
-                ['blkid', '--uuid', uuid_format.group(1)]
+                self.blkid + ['--uuid', uuid_format.group(1)]
             )
             self.device = blkid_result.output.strip(os.linesep)
         else:
@@ -110,7 +115,7 @@ class BlockID:
         :rtype: str
         """
         blkid_result = Command.run(
-            ['blkid', self.device, '-s', id_type, '-o', 'value'],
+            self.blkid + [self.device, '-s', id_type, '-o', 'value'],
             raise_on_error=False,
         )
         return blkid_result.output.strip(os.linesep) if blkid_result else ''

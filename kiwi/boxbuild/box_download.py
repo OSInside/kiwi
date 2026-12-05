@@ -111,13 +111,22 @@ class BoxDownload:
         """
         Download box from the open build service
 
+        A box without a source was imported, see BoxImport. It is
+        used from the local box cache as it is, it is not downloaded
+        and not verified
+
         :param bool update_check: check for box updates True|False
         :param bool snapshot: box is used in snapshot mode True|False
+
+        :raises KiwiBoxDownloadError:
+            if the system image of an imported box does not exist
         """
         fetcher = FetchFiles()
         download = update_check
         repo_source = self.box_config.get_box_source()
-        if repo_source:
+        if not repo_source:
+            self._set_imported_box_files()
+        else:
             repo = SolverRepository.new(Uri(repo_source, 'rpm-md'))
             packages_file = self.box_config.get_box_packages_file()
             packages_shasum_file = (
@@ -232,6 +241,20 @@ class BoxDownload:
             ram=self.box_config.get_box_memory_mbytes(),
             smp=self.box_config.get_box_processors(),
         )
+
+    def _set_imported_box_files(self) -> None:
+        log.info('Using imported box from {0}'.format(self.box_dir))
+        for box_file in self.box_config.get_box_files():
+            if box_file.endswith('.qcow2'):
+                self.system = os.sep.join([self.box_dir, box_file])
+        if not self.system or not os.path.exists(self.system):
+            raise KiwiBoxDownloadError(
+                'System image of the imported box not found in {0}, '
+                'import the box again'.format(self.box_dir)
+            )
+        self.kernel = os.sep.join([self.box_dir, f'kernel.{self.arch}'])
+        if self.box_config.use_initrd():
+            self.initrd = os.sep.join([self.box_dir, f'initrd.{self.arch}'])
 
     def _get_verified_checksums(
         self, checksum_files: List[str], local_files: Dict[str, str]

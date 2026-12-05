@@ -23,6 +23,21 @@ class TestBlockID:
             raise_on_error=False,
         )
 
+    @patch('kiwi.utils.block.Command.run')
+    def test_get_blkid_by_sudo(self, mock_command):
+        BlockID('device', sudo=True).get_blkid('LABEL')
+        mock_command.assert_called_once_with(
+            ['sudo', 'blkid', 'device', '-s', 'LABEL', '-o', 'value'],
+            raise_on_error=False,
+        )
+
+    @patch('kiwi.utils.block.Command.run')
+    def test_setup_with_uuid_format_by_sudo(self, mock_command):
+        BlockID('UUID=uuid', sudo=True)
+        mock_command.assert_called_once_with(
+            ['sudo', 'blkid', '--uuid', 'uuid']
+        )
+
     @patch('kiwi.utils.block.BlockID.get_blkid')
     def test_get_filesystem(self, mock_get_blkid):
         self.blkid.get_filesystem()

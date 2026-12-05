@@ -118,6 +118,13 @@ class TestBoxesConfig:
             BoxesConfig('../data/boxbuild/kiwi_boxconfig_invalid.yml')
         assert not mock_get_box_config_file.called
 
+    def test_imported_box_config(self):
+        # an imported box has no download related settings
+        config = BoxesConfig('../data/boxbuild/kiwi_boxconfig_imported.yml')
+        assert config.get_config()[0]['arch'][0]['boxfiles'] == [
+            'My-Box.x86_64-System.qcow2'
+        ]
+
     def test_dump_config(self):
         assert self.plugin_config.dump_config() == yaml.dump(
             self.plugin_config.get_config()

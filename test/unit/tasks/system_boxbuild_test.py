@@ -58,6 +58,7 @@ class TestSystemBoxbuildTask:
         self.task.command_args['--container'] = False
         self.task.command_args['--box'] = None
         self.task.command_args['--fetch'] = False
+        self.task.command_args['--import'] = None
         self.task.command_args['--box-debug'] = False
         self.task.command_args['--kiwi-version'] = None
         self.task.command_args['--kiwi-git'] = None
@@ -206,6 +207,126 @@ class TestSystemBoxbuildTask:
         with raises(KiwiBoxBuildError):
             self.task.process()
         mock_BoxDownload.assert_not_called()
+
+    @patch('os.path.isfile', return_value=True)
+    @patch('kiwi.tasks.system_boxbuild.BoxBuild')
+    @patch('kiwi.tasks.system_boxbuild.BoxImport')
+    def test_process_system_boxbuild_import(
+        self, mock_BoxImport, mock_BoxBuild, mock_isfile
+    ):
+        box = Mock()
+        mock_BoxImport.return_value = box
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--import'] = '/path/to/box.qcow2'
+        self.task.command_args['--box'] = 'mybox'
+        self.task.command_args['--box-config'] = 'my_boxes.yml'
+        self.task.command_args['--aarch64'] = True
+        self.task.process()
+        mock_BoxImport.assert_called_once_with(
+            'mybox', 'aarch64', 'my_boxes.yml'
+        )
+        box.import_system.assert_called_once_with('/path/to/box.qcow2')
+        # --box names the imported box, there is no build
+        mock_BoxBuild.assert_not_called()
+
+    @patch('platform.machine', return_value='x86_64')
+    @patch('os.path.isfile', return_value=True)
+    @patch('kiwi.tasks.system_boxbuild.BoxImport')
+    def test_process_system_boxbuild_import_host_arch(
+        self, mock_BoxImport, mock_isfile, mock_machine
+    ):
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--import'] = 'box.qcow2'
+        self.task.command_args['--box'] = 'mybox'
+        self.task.command_args['--box-config'] = 'my_boxes.yml'
+        self.task.process()
+        mock_BoxImport.assert_called_once_with(
+            'mybox', 'x86_64', 'my_boxes.yml'
+        )
+
+    @patch('os.path.isfile', return_value=True)
+    @patch('kiwi.tasks.system_boxbuild.BoxImport')
+    def test_process_system_boxbuild_import_requires_box_and_config(
+        self, mock_BoxImport, mock_isfile
+    ):
+        for container in [False, True]:
+            for box, config in [('mybox', None), (None, 'my_boxes.yml')]:
+                self._init_command_args()
+                self.task.command_args['boxbuild'] = True
+                self.task.command_args['--import'] = 'box.qcow2'
+                self.task.command_args['--container'] = container
+                self.task.command_args['--box'] = box
+                self.task.command_args['--box-config'] = config
+                with raises(KiwiBoxBuildError):
+                    self.task.process()
+        mock_BoxImport.assert_not_called()
+
+    @patch('os.path.isfile', return_value=True)
+    @patch('kiwi.tasks.system_boxbuild.BoxImport')
+    def test_process_system_boxbuild_import_raises(
+        self, mock_BoxImport, mock_isfile
+    ):
+        mock_BoxImport.return_value.import_system.side_effect = Exception(
+            'issue'
+        )
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--import'] = 'box.qcow2'
+        self.task.command_args['--box'] = 'mybox'
+        self.task.command_args['--box-config'] = 'my_boxes.yml'
+        with raises(KiwiBoxDownloadError) as issue:
+            self.task.process()
+        assert format(issue.value) == 'Failed to import box file: issue'
+
+    @patch('os.path.isfile', return_value=False)
+    def test_process_system_boxbuild_import_file_not_found(self, mock_isfile):
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--import'] = 'box.qcow2'
+        with raises(KiwiBoxBuildError):
+            self.task.process()
+
+    @patch('platform.machine', return_value='x86_64')
+    @patch('os.path.isfile', return_value=True)
+    @patch('kiwi.tasks.system_boxbuild.BoxContainerBuild')
+    @patch('kiwi.tasks.system_boxbuild.BoxImport')
+    def test_process_system_boxbuild_import_container(
+        self, mock_BoxImport, mock_BoxContainerBuild, mock_isfile, mock_machine
+    ):
+        box = Mock()
+        mock_BoxImport.return_value = box
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--import'] = 'box.oci.tar'
+        self.task.command_args['--container'] = True
+        self.task.command_args['--box'] = 'mybox'
+        self.task.command_args['--box-config'] = 'my_boxes.yml'
+        self.task.process()
+        # the container box is always imported for the host arch
+        mock_BoxImport.assert_called_once_with(
+            'mybox', 'x86_64', 'my_boxes.yml'
+        )
+        box.import_container.assert_called_once_with('box.oci.tar')
+        assert not box.import_system.called
+        mock_BoxContainerBuild.assert_not_called()
+
+    @patch('os.path.isfile', return_value=True)
+    @patch('kiwi.tasks.system_boxbuild.BoxImport')
+    def test_process_system_boxbuild_import_container_with_arch(
+        self, mock_BoxImport, mock_isfile
+    ):
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--import'] = 'box.oci.tar'
+        self.task.command_args['--container'] = True
+        self.task.command_args['--box'] = 'mybox'
+        self.task.command_args['--box-config'] = 'my_boxes.yml'
+        self.task.command_args['--aarch64'] = True
+        with raises(KiwiBoxBuildError):
+            self.task.process()
+        mock_BoxImport.assert_not_called()
 
     @patch('kiwi.tasks.system_boxbuild.BoxBuild')
     @patch('kiwi.tasks.system_boxbuild.BoxContainerBuild')

@@ -44,6 +44,10 @@ Usage
        [options] \
        kiwi <build options>
    kiwi-ng system boxbuild --fetch --box <name> [options]
+   kiwi-ng system boxbuild --import <file> --box <name> \
+       --box-config <file> [options]
+   kiwi-ng system boxbuild --import <file> --container --box <name> \
+       --box-config <file>
    kiwi-ng system boxbuild --list-boxes
 
 `<build options>` are the options of `kiwi-ng system build`, with
@@ -67,17 +71,27 @@ command does nothing.
    * - Option
      - Description
    * - ``--box <name>``
-     - The box to build in, or with ``--fetch``, the box to fetch.
+     - The box to build in. With ``--fetch``, the box to fetch, with
+       ``--import``, the name of the imported box.
    * - ``--fetch``
-     - Fetch the box given by ``--box`` into the local box cache, :file:`$HOME/.kiwi_boxes`
-       or the directory set by `KIWI_BOXED_CACHE_DIR`, without building.
+     - Fetch the box given by ``--box`` into the local box cache,
+       :file:`$HOME/.kiwi_boxes` or the directory set by
+       `KIWI_BOXED_CACHE_DIR`, without building.
        The box is downloaded, or updated if a new version is available,
        and verified as for a build, see
        :ref:`db_kiwi_system_boxbuild_verification`. This allows to
        prepare a box for a later build without network access, with
-       ``--no-update-check``. The
-       ``--box-config`` and architecture options apply. With
-       ``--container``, the box container is pulled by podman instead.
+       ``--no-update-check``. The ``--box-config`` and architecture
+       options apply. With ``--container``, the box container is pulled
+       by podman instead. Mutually exclusive with ``--import``.
+   * - ``--import <file>``
+     - Import a box system image in qcow2 format into the local box
+       cache without building and add it to the box configuration file,
+       see :ref:`db_kiwi_system_boxbuild_import`. Requires ``--box`` and
+       ``--box-config``. With ``--container``, the file is an OCI
+       container archive, loaded by `sudo podman load -i <file>`, and
+       the loaded image is added as box container instead. Mutually
+       exclusive with ``--fetch``.
    * - ``--list-boxes``
      - List the available boxes.
    * - ``--box-config <file>``
@@ -183,7 +197,8 @@ Downloaded box files are verified before they replace the box files
 in :file:`$KIWI_BOXED_CACHE_DIR`. Box files from the cache are verified
 unless ``--no-update-check`` is set. With ``--no-snapshot``, the
 system image of the box changes when it is used and is only verified
-when it is downloaded.
+when it is downloaded. A box imported by ``--import`` is not verified,
+see :ref:`db_kiwi_system_boxbuild_import`.
 
 The Open Build Service creates the checksum files and signs them with
 the key of the project. The keyring that comes with {kiwi} contains the
@@ -403,6 +418,86 @@ box is then used with ``--box-config``:
    $ kiwi-ng system boxbuild --box-config my_boxes.yml --box mybox kiwi \
        --description kiwi-descriptions/suse/x86_64/suse-leap-16.0 \
        --target-dir /tmp/myimage
+
+.. _db_kiwi_system_boxbuild_import:
+
+Importing a Box
+---------------
+
+A box which is not available for download, for example on a host
+without network access, is imported from its system image in qcow2
+format, the image of the `System` profile of a box description:
+
+.. code:: bash
+
+   $ kiwi-ng system boxbuild --import My-Box.x86_64-System.qcow2 \
+       --box mybox --box-config my_boxes.yml
+
+The system image is copied to the local box cache, and the kernel and
+initrd are extracted from the :file:`/boot` directory of its root
+partition, which is the partition with the filesystem label `ROOT`.
+This connects the image read-only to a network block device by
+`qemu-nbd` and requires `sudo` permissions. Boxes are built with grub
+and without a boot partition, the kernel command line of the box is
+therefore taken from the grub config on the root partition,
+:file:`/boot/grub2/grub.cfg` or :file:`/boot/grub/grub.cfg`. These are
+the options of the `linux` command of the menu entry for the kernel,
+or with the boot loader spec (`blscfg`), the `options` of the loader
+entry for the kernel in :file:`/boot/loader/entries`. The `console`
+options are not taken over, the box console is set by boxbuild, nor
+are options which use a grub variable. Without a `root` option, the
+partition labeled `ROOT` is set as root device, for example
+`root=/dev/vda3`. The box is then added to
+the box configuration file given by ``--box-config``, which is created
+if it does not exist. Its architecture is the host architecture, or
+the one selected by an architecture option:
+
+.. code:: yaml
+
+   box:
+   - name: mybox
+     mem_mb: 8096M
+     processors: 4
+     console: hvc0
+     arch:
+     - name: x86_64
+       cmdline:
+       - root=UUID=041cfbc5-f9df-4c92-adb9-6afe68645ede
+       boxfiles:
+       - My-Box.x86_64-System.qcow2
+       use_initrd: true
+
+The file is written as new, comments in it are not kept. A box without
+`source` is an imported box: it is used from the local box cache as
+it is, it is not downloaded and not verified, the responsibility for
+its integrity is with the user who imports it. Importing the box again
+replaces its system image and kernel command line. A box which is
+configured for download in the box configuration file can't be
+replaced by an import, choose another box name. The box is then
+used with ``--box-config``:
+
+.. code:: bash
+
+   $ kiwi-ng system boxbuild --box-config my_boxes.yml --box mybox kiwi \
+       --description kiwi-descriptions/suse/x86_64/suse-leap-16.0 \
+       --target-dir /tmp/myimage
+
+A container box is imported from an OCI container archive by
+``--import`` with ``--container``:
+
+.. code:: bash
+
+   $ kiwi-ng system boxbuild --import my-box.oci.tar --container \
+       --box mybox --box-config my_boxes.yml
+
+The archive is loaded by `sudo podman load -i <file>` and must contain
+exactly one image. The name podman reports for the loaded image is
+added as `container` of the box for the host architecture, the
+architecture options are not supported. A box can be imported as
+virtual machine and as container under the same name, the settings of
+both imports are kept in its entry, and importing the container again
+replaces it. The box is then used with ``--box-config`` and
+``--container``.
 
 .. _db_kiwi_system_boxbuild_env:
 

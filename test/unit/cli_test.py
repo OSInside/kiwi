@@ -396,6 +396,42 @@ class TestCli:
                 assert command_args['--box'] == 'universal'
                 assert command_args['system_build'] == []
 
+    def test_boxbuild_import(self):
+        with patch(
+            'sys.argv',
+            [sys.argv[0], 'system', 'boxbuild', '--import', 'box.qcow2'],
+        ):
+            cli = Cli()
+            command_args = cli.get_command_args()
+            assert command_args['--import'] == 'box.qcow2'
+            assert command_args['--box'] is None
+            assert command_args['--fetch'] is False
+
+    def test_boxbuild_import_with_box_name(self):
+        for options in [
+            ['--import', 'box.qcow2', '--box', 'mybox'],
+            ['--box', 'mybox', '--import', 'box.qcow2'],
+        ]:
+            with patch(
+                'sys.argv', [sys.argv[0], 'system', 'boxbuild'] + options
+            ):
+                command_args = Cli().get_command_args()
+                assert command_args['--import'] == 'box.qcow2'
+                assert command_args['--box'] == 'mybox'
+
+    @patch('sys.stderr')
+    def test_boxbuild_fetch_and_import_mutually_exclusive(self, mock_stderr):
+        for options in [
+            ['--import', 'box.qcow2', '--fetch', '--box', 'universal'],
+            ['--fetch', '--import', 'box.qcow2', '--box', 'universal'],
+        ]:
+            with patch(
+                'sys.argv', [sys.argv[0], 'system', 'boxbuild'] + options
+            ):
+                with raises(SystemExit) as exit_info:
+                    Cli()
+                assert exit_info.value.code == 2
+
     def test_boxbuild_kiwi_git(self):
         with patch(
             'sys.argv',
