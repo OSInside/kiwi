@@ -38,7 +38,7 @@ The prepare step creates the *root tree*, also called the *unpacked
 image tree*: a directory which contains the future filesystem of the
 image. The packages are installed with the package manager set in the
 `packagemanager` element: `apk`, `apt`, `dnf4` (default), `dnf5`,
-`microdnf`, `pacman` or `zypper`.
+`microdnf`, `pacman`, `supermin` or `zypper`.
 
 Create the root directory
    {kiwi} stops with an error if the root directory already exists, to

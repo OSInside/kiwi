@@ -46,3 +46,9 @@ class TestRepository:
         root_bind = mock.Mock()
         Repository.new(root_bind, 'pacman')
         mock_manager.assert_called_once_with(root_bind, None)
+
+    @patch('kiwi.repository.supermin.RepositorySupermin')
+    def test_repository_supermin(self, mock_manager):
+        root_bind = mock.Mock()
+        Repository.new(root_bind, 'supermin')
+        mock_manager.assert_called_once_with(root_bind, None)
