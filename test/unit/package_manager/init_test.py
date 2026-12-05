@@ -34,3 +34,9 @@ class TestPackageManager:
         repository = Mock()
         PackageManager.new(repository, 'pacman')
         mock_manager.assert_called_once_with(repository, [], '')
+
+    @patch('kiwi.package_manager.supermin.PackageManagerSupermin')
+    def test_manager_supermin(self, mock_manager):
+        repository = Mock()
+        PackageManager.new(repository, 'supermin')
+        mock_manager.assert_called_once_with(repository, [], '')

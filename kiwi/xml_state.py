@@ -715,7 +715,10 @@ class XMLState:
                     package_manager_name = 'dnf'
                 elif package_manager_name == 'apk':
                     package_manager_name = 'apk-tools'
-                result.append(package_manager_name)
+                if package_manager_name != 'supermin':
+                    # supermin installs from the build host and
+                    # is not needed inside of the image
+                    result.append(package_manager_name)
         if plus_packages:
             result += plus_packages
         return sorted(list(set(result)))

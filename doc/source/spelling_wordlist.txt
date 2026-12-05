@@ -7,6 +7,11 @@ dnf
 microdnf
 apt
 apk
+supermin
+airgapped
+rpmlua
+pretrans
+posttrans
 dracut
 initrd
 snapper

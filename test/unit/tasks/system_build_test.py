@@ -131,6 +131,8 @@ class TestSystemBuildTask:
             self.abs_target_dir + '/build/image-root'
         )
         self.runtime_checker.check_kernel_flavor_supported.assert_called_once_with()
+        self.runtime_checker.check_package_requests_supported_by_supermin.assert_called_once_with()
+        self.runtime_checker.check_supermin_used_on_rpm_based_host.assert_called_once_with()
         self.runtime_checker.check_mediacheck_installed.assert_called_once_with()
         self.runtime_checker.check_checkmedia_used_with_msdos_table.assert_called_once_with()
         self.runtime_checker.check_dracut_module_for_live_iso_in_package_list.assert_called_once_with()
