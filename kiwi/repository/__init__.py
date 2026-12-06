@@ -56,6 +56,7 @@ class Repository(metaclass=ABCMeta):
             'apt': ['apt', 'Apt'],
             'pacman': ['pacman', 'Pacman'],
             'apk': ['apk', 'Apk'],
+            'supermin': ['supermin', 'Supermin'],
         }
         try:
             repository = importlib.import_module(
