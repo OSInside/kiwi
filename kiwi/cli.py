@@ -1197,9 +1197,22 @@ class Cli:
         box: Annotated[
             Optional[str],
             typer.Option(
-                help='<name> Name of the box to use for the build process.'
+                help='<name> Name of the box to use for the build process. '
+                'With --fetch the name of the box to fetch.',
             ),
         ] = None,
+        fetch: Annotated[
+            Optional[bool],
+            typer.Option(
+                '--fetch',
+                help='Fetch the box given by --box into the local box '
+                'cache without building. The box is downloaded, or '
+                'updated if a new version is available, and verified. '
+                'The box architecture options are taken into account. '
+                'With --container the box container is pulled by podman '
+                'instead.',
+            ),
+        ] = False,
         list_boxes: Annotated[
             Optional[bool],
             typer.Option('--list-boxes', help='show available build boxes.'),
@@ -1429,6 +1442,7 @@ class Cli:
     ) -> None:
         Cli.subcommand_args['boxbuild'] = {
             '--box': box,
+            '--fetch': fetch,
             '--list-boxes': list_boxes,
             '--box-config': Cli._as_path_name(box_config),
             '--box-memory': box_memory,
