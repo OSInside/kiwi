@@ -71,6 +71,32 @@ class TestBoxBuildDefaults:
         with raises(KiwiBoxTargetPathError):
             BoxBuildDefaults.create_build_target_dir('some')
 
+    def test_is_box_kernel_tarball(self):
+        for name in [
+            'Box.x86_64-Kernel.tar.xz',
+            'Box.x86_64-Kernel.tar.gz',
+            'Box.x86_64-Kernel.tar',
+        ]:
+            assert BoxBuildDefaults.is_box_kernel_tarball(name) is True
+        for name in [
+            'Box.x86_64-System.qcow2',
+            'Box.x86_64-Kernel.tar.xz.sha256',
+            'Box.x86_64.tarball',
+            'Box.x86_64-1.1.1.docker.tar',
+            'Box.x86_64-1.1.1.oci.tar.xz',
+        ]:
+            assert BoxBuildDefaults.is_box_kernel_tarball(name) is False
+
+    def test_is_box_container_archive(self):
+        for name in [
+            'Box.x86_64-1.1.1.docker.tar',
+            'Box.x86_64-1.1.1.docker.tar.xz',
+            'Box.x86_64-1.1.1.oci.tar',
+        ]:
+            assert BoxBuildDefaults.is_box_container_archive(name) is True
+        for name in ['Box.x86_64-Kernel.tar.xz', 'Box.x86_64-System.qcow2']:
+            assert BoxBuildDefaults.is_box_container_archive(name) is False
+
     def test_get_kiwi_git_box_args(self):
         assert BoxBuildDefaults.get_kiwi_git_box_args(
             'https://github.com/OSInside/kiwi/tree/some_branch'

@@ -396,3 +396,100 @@ class TestBoxDownload:
         assert self.box.fetch_container() == 'some'
         with raises(KiwiBoxDownloadError):
             self.box.fetch_container(raise_on_error=True)
+
+    def _podman(self, loaded='Loaded image: localhost/box:latest', exists=0):
+        """
+        Mock of the podman calls to load the container archive and
+        to check if the loaded container image exists
+        """
+
+        def run(command, raise_on_error=True):
+            if command[2] == 'load':
+                return Mock(output=loaded, error='load error', returncode=0)
+            return Mock(returncode=exists)
+
+        return run
+
+    def _local_container_box(self, tmp_path, source='file://'):
+        archive = tmp_path / 'Box.x86_64-1.1.1.docker.tar'
+        archive.write_text('container')
+        self.box.box_dir = str(tmp_path)
+        self.box.box_config = Mock()
+        self.box.box_config.get_box_container.return_value = (
+            f'{source}{archive}' if source else str(archive)
+        )
+        return archive
+
+    def _loads(self, mock_Command_run):
+        return [
+            run_call.args[0]
+            for run_call in mock_Command_run.call_args_list
+            if run_call.args[0][2] == 'load'
+        ]
+
+    @patch('kiwi.boxbuild.box_download.Command.run')
+    @patch('os.system')
+    def test_fetch_container_local_archive(
+        self, mock_os_system, mock_Command_run, tmp_path
+    ):
+        archive = self._local_container_box(tmp_path)
+        mock_Command_run.side_effect = self._podman()
+        assert self.box.fetch_container() == 'localhost/box:latest'
+        assert self._loads(mock_Command_run) == [
+            ['sudo', 'podman', 'load', '-i', str(archive)]
+        ]
+        # no pull from a registry
+        assert not mock_os_system.called
+
+        # an unchanged container archive is not loaded again
+        mock_Command_run.reset_mock()
+        assert self.box.fetch_container() == 'localhost/box:latest'
+        assert self._loads(mock_Command_run) == []
+        mock_Command_run.assert_called_once_with(
+            ['sudo', 'podman', 'image', 'exists', 'localhost/box:latest'],
+            raise_on_error=False,
+        )
+
+        # a removed container image is loaded again
+        mock_Command_run.reset_mock()
+        mock_Command_run.side_effect = self._podman(exists=1)
+        self.box.fetch_container()
+        assert len(self._loads(mock_Command_run)) == 1
+
+        # a changed container archive is loaded again
+        mock_Command_run.reset_mock()
+        mock_Command_run.side_effect = self._podman(
+            loaded='Loaded image: localhost/box:new'
+        )
+        archive.write_text('new container')
+        assert self.box.fetch_container() == 'localhost/box:new'
+        assert len(self._loads(mock_Command_run)) == 1
+
+        # without the container archive the loaded image is used
+        mock_Command_run.reset_mock()
+        archive.unlink()
+        assert self.box.fetch_container() == 'localhost/box:new'
+        assert self._loads(mock_Command_run) == []
+
+    @patch('kiwi.boxbuild.box_download.Command.run')
+    def test_fetch_container_local_archive_path(
+        self, mock_Command_run, tmp_path
+    ):
+        archive = self._local_container_box(tmp_path, source='')
+        mock_Command_run.side_effect = self._podman(
+            loaded='Loaded image(s): localhost/box:latest,localhost/box:1'
+        )
+        assert self.box.fetch_container() == 'localhost/box:latest'
+        assert self._loads(mock_Command_run) == [
+            ['sudo', 'podman', 'load', '-i', str(archive)]
+        ]
+
+    @patch('kiwi.boxbuild.box_download.Command.run')
+    def test_fetch_container_local_archive_load_failed(
+        self, mock_Command_run, tmp_path
+    ):
+        self._local_container_box(tmp_path)
+        mock_Command_run.side_effect = self._podman(loaded='')
+        with raises(KiwiBoxDownloadError):
+            self.box.fetch_container()
+        assert not (tmp_path / 'container_source.state').exists()
