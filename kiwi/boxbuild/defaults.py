@@ -84,6 +84,35 @@ class BoxBuildDefaults:
         return os.path.abspath(keyring)
 
     @staticmethod
+    def is_box_kernel_tarball(box_file: str) -> bool:
+        """
+        Check if the given box file is the tarball providing the
+        kernel and initrd of the box. The tarball can be compressed
+        with any compression tar can detect, e.g .tar.xz or .tar.
+        A container archive is not a kernel tarball
+
+        :param str box_file: box file name
+
+        :rtype: bool
+        """
+        return bool(
+            re.search(r'\.tar(\.[^.]+)?$', box_file)
+        ) and not BoxBuildDefaults.is_box_container_archive(box_file)
+
+    @staticmethod
+    def is_box_container_archive(box_file: str) -> bool:
+        """
+        Check if the given box file is a container archive as
+        created by a kiwi build of the docker or oci image type,
+        e.g .docker.tar or .oci.tar.xz
+
+        :param str box_file: box file name
+
+        :rtype: bool
+        """
+        return bool(re.search(r'\.(docker|oci)\.tar(\.[^.]+)?$', box_file))
+
+    @staticmethod
     def get_local_box_cache_dir() -> str:
         local_box_cache_dir_env: Optional[str] = os.environ.get(
             'KIWI_BOXED_CACHE_DIR'

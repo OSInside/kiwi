@@ -1198,7 +1198,27 @@ class Cli:
             Optional[str],
             typer.Option(
                 help='<name> Name of the box to use for the build process. '
-                'With --fetch the name of the box to fetch.',
+                'With --fetch the name of the box to fetch. With --import '
+                'the name of the box to import.',
+            ),
+        ] = None,
+        import_dir: Annotated[
+            Optional[Path],
+            typer.Option(
+                '--import',
+                help='<path> Import the box given by --box from the '
+                'results of the kiwi image build of the box in path. '
+                'The results must contain the system image as .qcow2 '
+                'file and the kernel/initrd tarball as .tar* file, or '
+                'with --container the container archive as .docker.tar* '
+                'or .oci.tar* file. The box files of the other box type '
+                'are imported if present. The box configuration is '
+                'written to the file given by --box-config, along with '
+                'the --box-memory, --box-smp-cpus, --box-console and '
+                'architecture options. By default the box uses 4G of '
+                'memory, 1 CPU and the hvc0 console. The box is fetched '
+                'like with --fetch afterwards, with --container the '
+                'container archive is loaded by podman.',
             ),
         ] = None,
         fetch: Annotated[
@@ -1221,7 +1241,8 @@ class Cli:
             Optional[Path],
             typer.Option(
                 help='<file> Boxes configuration file to use instead '
-                'of the one provided by kiwi.'
+                'of the one provided by kiwi. With --import the boxes '
+                'configuration file to write.'
             ),
         ] = None,
         box_memory: Annotated[
@@ -1242,9 +1263,10 @@ class Cli:
             Optional[int],
             typer.Option(
                 help='<number> Number of CPUs to use in the SMP setup. '
-                'By default 4 CPUs will be used.'
+                'By default the number of processors from the box '
+                'configuration will be used.'
             ),
-        ] = 4,
+        ] = None,
         box_debug: Annotated[
             Optional[bool],
             typer.Option(
@@ -1443,11 +1465,14 @@ class Cli:
         Cli.subcommand_args['boxbuild'] = {
             '--box': box,
             '--fetch': fetch,
+            '--import': Cli._as_path_name(import_dir),
             '--list-boxes': list_boxes,
             '--box-config': Cli._as_path_name(box_config),
             '--box-memory': box_memory,
             '--box-console': box_console,
-            '--box-smp-cpus': f'{box_smp_cpus}',
+            '--box-smp-cpus': (
+                f'{box_smp_cpus}' if box_smp_cpus is not None else None
+            ),
             '--box-debug': box_debug,
             '--container': container,
             '--kiwi-version': kiwi_version,

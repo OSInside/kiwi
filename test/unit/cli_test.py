@@ -370,7 +370,8 @@ class TestCli:
             assert command_args['--9p-sharing'] is True
             assert command_args['--aarch64'] is True
             assert command_args['--x86_64'] is False
-            assert command_args['--box-smp-cpus'] == '4'
+            # not given, the processors of the box config are used
+            assert command_args['--box-smp-cpus'] is None
             assert command_args['--ssh-port'] == '10022'
             assert command_args['--ssh-key'] == 'id_rsa'
             assert command_args['system_build'] == [
@@ -395,6 +396,32 @@ class TestCli:
                 assert command_args['--fetch'] is True
                 assert command_args['--box'] == 'universal'
                 assert command_args['system_build'] == []
+
+    def test_boxbuild_import(self):
+        with patch(
+            'sys.argv',
+            [
+                sys.argv[0],
+                'system',
+                'boxbuild',
+                '--import',
+                '/var/tmp/box-results',
+                '--box',
+                'mybox',
+                '--box-config',
+                'my_boxes.yml',
+                '--box-smp-cpus',
+                '2',
+            ],
+        ):
+            cli = Cli()
+            assert cli.get_command() == 'boxbuild'
+            command_args = cli.get_command_args()
+            assert command_args['--import'] == '/var/tmp/box-results'
+            assert command_args['--box'] == 'mybox'
+            assert command_args['--box-config'] == 'my_boxes.yml'
+            assert command_args['--box-smp-cpus'] == '2'
+            assert command_args['system_build'] == []
 
     def test_boxbuild_kiwi_git(self):
         with patch(

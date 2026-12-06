@@ -25,6 +25,7 @@ from kiwi.help import Help
 from kiwi.boxbuild.box_build import BoxBuild
 from kiwi.boxbuild.box_container_build import BoxContainerBuild
 from kiwi.boxbuild.box_download import BoxDownload
+from kiwi.boxbuild.box_import import BoxImport
 from kiwi.boxbuild.boxes_config import BoxesConfig
 
 from kiwi.exceptions import (
@@ -60,6 +61,9 @@ class SystemBoxbuildTask(CliTask):
 
         if self.command_args.get('--list-boxes'):
             print(BoxesConfig(config_file).dump_config())
+
+        elif self.command_args.get('--import'):
+            self._import_box(config_file)
 
         elif self.command_args.get('--fetch'):
             if not self.command_args.get('--box'):
@@ -130,6 +134,42 @@ class SystemBoxbuildTask(CliTask):
                         shared_path,
                         kiwi_git,
                     )
+
+    def _import_box(self, config_file: str) -> None:
+        """
+        Import the box from the results of the kiwi image build of
+        the box. The box configuration is written to the given
+        config file and the box is fetched like with --fetch, into
+        the local box cache, or in container mode, the container
+        archive is loaded by podman
+        """
+        boxname = self.command_args.get('--box')
+        if not boxname or not config_file:
+            raise KiwiBoxBuildError(
+                'Importing a box requires --box to name the box and '
+                '--box-config to name the box config file to write'
+            )
+        container = bool(self.command_args.get('--container'))
+        if container and self._get_box_arch():
+            raise KiwiBoxBuildError(
+                'Architecture selection is not supported in '
+                'container mode, the box container always runs '
+                'for the host architecture'
+            )
+        box_import = BoxImport(
+            boxname,
+            self.command_args['--import'],
+            self._get_box_arch(),
+            container,
+        )
+        with log.step(f'Importing {boxname} box'):
+            box_import.write_config(
+                config_file,
+                ram=self.command_args.get('--box-memory'),
+                smp=self.command_args.get('--box-smp-cpus'),
+                console=self.command_args.get('--box-console'),
+            )
+        self._fetch_box(boxname, config_file)
 
     def _fetch_box(self, boxname: str, config_file: str) -> None:
         """
