@@ -17,6 +17,7 @@
 #
 from contextlib import ExitStack
 import os
+import stat
 import uuid
 import logging
 from typing import (
@@ -1096,6 +1097,7 @@ class DiskBuilder:
             exclude=self._get_exclude_list_for_root_data_sync({}),
             options=Defaults.get_sync_options(),
         )
+        self._set_staging_root_mode(staging_root)
         image_metadata = os.sep.join(
             [self.root_dir, defaults.IMAGE_METADATA_DIR]
         )
@@ -1107,6 +1109,20 @@ class DiskBuilder:
                 os.sep.join([staging_root, defaults.IMAGE_METADATA_DIR]),
             )
             data.sync_data(options=Defaults.get_sync_options())
+
+    def _set_staging_root_mode(self, staging_root: str) -> None:
+        """
+        Apply the permissions of the root tree to the staging directory
+
+        The data sync keeps the permissions of the staging directory,
+        which is created with mode 0700. systemd-repart copies them to
+        the root directory of the root filesystem, which then cannot
+        be accessed by other users than root, e.g. by services which
+        run as unprivileged user
+
+        :param str staging_root: staging directory
+        """
+        os.chmod(staging_root, stat.S_IMODE(os.stat(self.root_dir).st_mode))
 
     def create_disk_format(self, result_instance: Result) -> Result:
         """
