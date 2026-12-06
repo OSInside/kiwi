@@ -44,6 +44,8 @@ Usage
        [options] \
        kiwi <build options>
    kiwi-ng system boxbuild --fetch --box <name> [options]
+   kiwi-ng system boxbuild --import <path> --box <name> \
+       --box-config <file> [options]
    kiwi-ng system boxbuild --list-boxes
 
 `<build options>` are the options of `kiwi-ng system build`, with
@@ -67,7 +69,8 @@ command does nothing.
    * - Option
      - Description
    * - ``--box <name>``
-     - The box to build in, or with ``--fetch``, the box to fetch.
+     - The box to build in, or with ``--fetch``, the box to fetch, or
+       with ``--import``, the box to import.
    * - ``--fetch``
      - Fetch the box given by ``--box`` into the local box cache, :file:`$HOME/.kiwi_boxes`
        or the directory set by `KIWI_BOXED_CACHE_DIR`, without building.
@@ -78,13 +81,39 @@ command does nothing.
        ``--no-update-check``. The
        ``--box-config`` and architecture options apply. With
        ``--container``, the box container is pulled by podman instead.
+   * - ``--import <path>``
+     - Import the box given by ``--box`` from the results of the {kiwi}
+       image build of the box in `<path>`, and fetch it as with
+       ``--fetch``. The results must contain the system image of the box
+       as `.qcow2` file and the tarball with the kernel and initrd of the
+       box as `.tar*` file, or with ``--container``, the container
+       archive of the box as `.docker.tar*` or `.oci.tar*` file. The box
+       files of the other box type are imported as well if present. The
+       box configuration is written to the file given by
+       ``--box-config``. If the file exists, the box is added to it. For
+       a box of the same name, the imported box files replace the ones
+       of the same box type for the architecture, the kernel command
+       line is kept. The box uses ``--box-memory``, ``--box-smp-cpus``,
+       ``--box-console`` and the architecture options, by default 4G of
+       memory, 1 CPU, the `hvc0` console and the host architecture. The
+       kernel command line of a new box is the generic
+       `root=LABEL=ROOT`, see the `System` profile in
+       :ref:`db_kiwi_system_boxbuild_own_boxes`, edit the box
+       configuration for a direct device assignment. The box files are
+       copied into the local box cache, and copied again on an update
+       check if they changed in `<path>`. The box files are not
+       verified, unless `boxchecksums` are added to the box
+       configuration. The container archive is referenced as local file
+       by `container` and loaded by podman, see
+       :ref:`db_kiwi_system_boxbuild_import`.
    * - ``--list-boxes``
      - List the available boxes.
    * - ``--box-config <file>``
      - The box configuration file. Its keyring is the file of the same
        name with the `.gpg` suffix, see
        :ref:`db_kiwi_system_boxbuild_verification`. Default: the box
-       configuration and keyring that come with {kiwi}.
+       configuration and keyring that come with {kiwi}. With
+       ``--import``, the box configuration file to write.
    * - ``--container``
      - Build in a container instead of a virtual machine. The virtual
        machine options have no effect. The box container always runs
@@ -110,6 +139,23 @@ command does nothing.
        package cache for later builds. Changes of ``--kiwi-version`` or
        ``--kiwi-git`` stay in the box. A box update discards them.
 
+.. _db_kiwi_system_boxbuild_container_root:
+
+.. warning::
+
+   ``--fetch`` and ``--import`` with ``--container`` call podman with
+   :command:`sudo`, and ask for the password of the root user if
+   :command:`sudo` requires it. A build with ``--container`` needs
+   privileges that can only be granted as root, therefore the box
+   containers are run by the root user, and are pulled or loaded into
+   the container storage of the root user. The box containers are
+   thus not user specific, they are shared by all users of the host
+   and are not visible in the container storage of the calling user,
+   for example with :command:`podman images` without
+   :command:`sudo`. Fetching or importing a VM box does not need
+   these permissions, its box files are stored in the local box cache
+   of the calling user.
+
 Virtual Machine
 ~~~~~~~~~~~~~~~
 
@@ -123,7 +169,8 @@ Virtual Machine
      - The main memory, passed to the QEMU option `-m`, for example `8G`.
        Default: the memory of the box, 8096M for the {kiwi} boxes.
    * - ``--box-smp-cpus <number>``
-     - The number of CPUs. Default: 4.
+     - The number of CPUs. Default: the processors of the box, 4 for
+       the {kiwi} boxes.
    * - ``--box-console <ttyname>``
      - The kernel console. Default: the console of the box, `hvc0` for
        the {kiwi} boxes.
@@ -246,11 +293,15 @@ A box description provides the parts of a box as profiles:
   An `oem` type with ``format="qcow2"`` and ``<oem-resize>`` set to
   `false`. It creates the disk of the virtual machine, which is booted
   with the kernel of the `Kernel` profile. The firmware and bootloader
-  settings determine the partition layout, and the root partition must
-  match the `root=` option of the `cmdline` of the box, for example
-  :file:`/dev/vda3` for `x86_64` with UEFI firmware, :file:`/dev/vda2`
-  for `aarch64` and :file:`/dev/vda1` for `s390x` without a boot
-  partition.
+  settings determine the partition layout, and the `root=` option of
+  the `cmdline` of the box must select the root partition. This is
+  done by a direct device assignment, which depends on the partition
+  layout, for example :file:`/dev/vda3` for `x86_64` with UEFI
+  firmware, :file:`/dev/vda2` for `aarch64` and :file:`/dev/vda1` for
+  `s390x` without a boot partition. Or it is done by the generic
+  `root=LABEL=ROOT`, which selects the root filesystem by the default
+  label {kiwi} assigns to it, and is expected to be true for any box
+  description that does not set a custom `rootfs_label`.
 
 `Container`
   A `docker` type with :file:`/usr/lib/systemd/systemd` as entry point,
@@ -358,9 +409,11 @@ to the keyring of your box configuration file:
    $ gpg --export KEY_ID > ../my_boxes.gpg
 
 Upload the files of :file:`publish` to a web server. The box files are
-downloaded by HTTP or HTTPS, a local directory is not supported as
-`source` of a box. Then add the box to your box configuration file
-:file:`my_boxes.yml`, next to its keyring :file:`my_boxes.gpg`:
+downloaded by HTTP or HTTPS. For a box built and used on a system
+without internet access, see :ref:`db_kiwi_system_boxbuild_import`.
+Then add the box to your box
+configuration file :file:`my_boxes.yml`, next to its keyring
+:file:`my_boxes.gpg`:
 
 .. code:: yaml
 
@@ -403,6 +456,121 @@ box is then used with ``--box-config``:
    $ kiwi-ng system boxbuild --box-config my_boxes.yml --box mybox kiwi \
        --description kiwi-descriptions/suse/x86_64/suse-leap-16.0 \
        --target-dir /tmp/myimage
+
+.. _db_kiwi_system_boxbuild_import:
+
+Boxes for Airgapped Systems
+---------------------------
+
+The standard use case of :command:`kiwi-ng system boxbuild` is to build
+in the boxes as provided with {kiwi}. They are built in the Open Build
+Service and downloaded on first use, see
+:ref:`db_kiwi_system_boxbuild_own_boxes`. On private systems without
+access to the internet, these boxes can't be downloaded. Instead, a box
+can be built on the system itself and imported for later
+:command:`boxbuild` calls, in an airgapped procedure:
+
+1. Build the box from a box image description that uses the
+   `supermin` package manager. `supermin` creates the image from the
+   packages installed on the build host, no repository is needed. The
+   box is therefore identical in distribution, version and
+   architecture to the build host, which must be rpm based. All
+   packages listed in the :file:`appliance.kiwi` of the box
+   description, as well as `supermin`, must be installed on the build
+   host, for example from the installation media.
+
+2. Import the results of the box build with ``--import``. This writes
+   a box configuration, which refers to the results of the build as
+   box files, and fetches the box into the local box cache.
+
+Example box descriptions for this procedure are in the {kiwi} git
+repository at :file:`boxes/airgapped`:
+:file:`boxes/airgapped/tumbleweed` for an openSUSE Tumbleweed build
+host and :file:`boxes/airgapped/fedora` for a Fedora Rawhide build
+host. They provide the profiles of a box as described in
+:ref:`db_kiwi_system_boxbuild_own_boxes`, and refer to shared files of
+the :file:`boxes` directory by symbolic links, therefore build them
+from within the git repository. On a system without internet access,
+clone the git repository on another system and copy it over.
+
+Building the Box
+~~~~~~~~~~~~~~~~
+
+Build the `System` and the `Kernel` profile into one target directory.
+The `Container` profile is optional, build it for a box that is used
+with ``--container``. With ``--allow-existing-root``, the builds after
+the first one reuse the root directory of the former build in the
+target directory:
+
+.. code:: bash
+
+   $ git clone https://github.com/OSInside/kiwi
+   $ cd kiwi
+   $ for profile in System Kernel Container; do
+         sudo kiwi-ng --profile ${profile} system build \
+             --description boxes/airgapped/tumbleweed \
+             --target-dir /tmp/my-box --allow-existing-root
+     done
+
+The target directory then contains the box files: the :file:`.qcow2`
+disk of the `System` profile, the :file:`.tar.xz` archive with the
+kernel and the initrd of the `Kernel` profile and the
+:file:`.docker.tar` container archive of the `Container` profile, for
+example :file:`TumbleWeed-Box.x86_64-{version}.qcow2`,
+:file:`TumbleWeed-Box.x86_64-{version}.tar.xz` and
+:file:`TumbleWeed-Box.x86_64-{version}.docker.tar`, where `{version}`
+is the `version` of :file:`appliance.kiwi`.
+
+Importing the Box
+~~~~~~~~~~~~~~~~~
+
+Import the box from the target directory. This writes the box
+configuration :file:`my_boxes.yml` with the box `mybox`, and fetches
+the box into the local box cache:
+
+.. code:: bash
+
+   $ kiwi-ng system boxbuild --import /tmp/my-box \
+       --box mybox --box-config my_boxes.yml
+
+The box configuration refers to the box files in the target directory.
+A new build of the box into the same target directory is copied into
+the local box cache on the next update check, a new import is only
+needed if the names of the box files changed, for example by a new
+`version`. If the target directory contains a container archive, it is
+added to the box as well, `container` of the box then refers to it as
+local file, for example
+`file:///tmp/my-box/TumbleWeed-Box.x86_64-{version}.docker.tar`. With
+``--container``, the import requires the container archive and loads
+it instead of fetching the VM box:
+
+.. code:: bash
+
+   $ kiwi-ng system boxbuild --import /tmp/my-box --container \
+       --box mybox --box-config my_boxes.yml
+
+Instead of a pull from a registry, the container archive is loaded by
+:command:`sudo podman load` into the container storage of the root
+user, which runs the box containers. The name of the loaded container
+image is stored in the box directory of the local box cache. The
+container archive is only loaded again if it changed, or if the loaded
+image was removed. This requires :command:`sudo`, see
+:ref:`root privileges in container mode <db_kiwi_system_boxbuild_container_root>`.
+
+Using the Box
+~~~~~~~~~~~~~
+
+The imported box is used with ``--box-config``, like any other box. The
+image to build in the box can't use online repositories either, its
+packages can for example come from a local repository shared with the
+box by ``--shared-path``:
+
+.. code:: bash
+
+   $ kiwi-ng system boxbuild --box-config my_boxes.yml --box mybox kiwi \
+       --description my-image --target-dir /tmp/my-image
+   $ kiwi-ng system boxbuild --box-config my_boxes.yml --box mybox --container kiwi \
+       --description my-image --target-dir /tmp/my-image
 
 .. _db_kiwi_system_boxbuild_env:
 

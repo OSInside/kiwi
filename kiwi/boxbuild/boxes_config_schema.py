@@ -60,7 +60,7 @@ schema = {
                             },
                             'packages_file': {
                                 'type': 'string',
-                                'required': True,
+                                'required': False,
                                 'empty': False,
                             },
                             'boxfiles': {

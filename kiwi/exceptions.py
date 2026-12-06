@@ -985,6 +985,13 @@ class KiwiBoxDownloadError(KiwiError):
     """
 
 
+class KiwiBoxImportError(KiwiError):
+    """
+    Exception raised in case of an issue importing a box from
+    the results of a kiwi image build
+    """
+
+
 class KiwiBoxTargetPathError(KiwiError):
     """
     Exception raised in case of an issue creating or accessing

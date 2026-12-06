@@ -16,9 +16,12 @@
 # along with kiwi.  If not, see <http://www.gnu.org/licenses/>
 #
 import os
+import re
+import shutil
 import platform
 import logging
 from typing import Dict, Iterable, List, NamedTuple
+from urllib.parse import urlparse
 
 # project
 from kiwi.command import Command
@@ -87,16 +90,27 @@ class BoxDownload:
         By default a failed pull is ignored, such that a build can
         use the container pulled before, e.g without network access
 
+        A container box from a local container archive, e.g a box
+        imported from the results of a kiwi image build, is loaded
+        by podman instead, see _load_container
+
         :param bool raise_on_error: raise if the pull failed True|False
 
         :raises KiwiBoxDownloadError:
-            if the pull failed and raise_on_error is set
+            if the pull failed and raise_on_error is set, or if
+            loading the local container archive failed
 
-        :return: container source of the box, empty if not configured
+        :return:
+            container source of the box, empty if not configured.
+            For a local container archive the name of the loaded
+            container image
 
         :rtype: str
         """
         container_source = self.box_config.get_box_container()
+        container_archive = self._get_local_container_archive(container_source)
+        if container_archive:
+            return self._load_container(container_archive)
         if container_source:
             container_pull = ['sudo', 'podman', 'pull', container_source]
             if os.system(' '.join(container_pull)) != 0 and raise_on_error:
@@ -111,6 +125,11 @@ class BoxDownload:
         """
         Download box from the open build service
 
+        A box from a local source, e.g a box imported from the
+        results of a kiwi image build, is copied from the source
+        directory instead. A new version of the box is detected by
+        the state of the box files in the source directory
+
         :param bool update_check: check for box updates True|False
         :param bool snapshot: box is used in snapshot mode True|False
         """
@@ -118,12 +137,33 @@ class BoxDownload:
         download = update_check
         repo_source = self.box_config.get_box_source()
         if repo_source:
-            repo = SolverRepository.new(Uri(repo_source, 'rpm-md'))
+            box_files = self.box_config.get_box_files()
+            checksum_files = self.box_config.get_box_checksum_files()
+            source_uri = Uri(repo_source, 'rpm-md')
+            local_source_dir = (
+                '' if source_uri.is_remote() else source_uri.translate()
+            )
+            local_source_state = ''
+            local_source_state_file = os.sep.join(
+                [self.box_dir, 'local_source.state']
+            )
+            if not local_source_dir:
+                repo = SolverRepository.new(source_uri)
             packages_file = self.box_config.get_box_packages_file()
             packages_shasum_file = (
                 self.box_config.get_box_packages_shasum_file()
             )
-            if update_check and packages_file and packages_shasum_file:
+            if local_source_dir:
+                if update_check:
+                    local_source_state = self._get_local_source_state(
+                        local_source_dir, box_files + checksum_files
+                    )
+                    if not local_source_state or (
+                        local_source_state
+                        == self._read_file(local_source_state_file)
+                    ):
+                        download = False
+            elif update_check and packages_file and packages_shasum_file:
                 local_packages_file = os.sep.join([self.box_dir, packages_file])
                 local_packages_shasum_file = os.sep.join(
                     [self.box_dir, packages_shasum_file]
@@ -147,8 +187,6 @@ class BoxDownload:
                         local_packages_shasum_file_tmp, shasum
                     )
 
-            box_files = self.box_config.get_box_files()
-            checksum_files = self.box_config.get_box_checksum_files()
             download_files = (
                 box_files
                 + checksum_files
@@ -163,7 +201,34 @@ class BoxDownload:
                 for local_file in local_files.values()
             ):
                 download = True
-            if download:
+            if download and local_source_dir:
+                for download_file in download_files:
+                    log.info(
+                        'Copying {0} from {1}'.format(
+                            download_file, local_source_dir
+                        )
+                    )
+                    local_files[download_file] = self.box_stage.register(
+                        local_files[download_file]
+                    )
+                    shutil.copy2(
+                        os.sep.join([local_source_dir, download_file]),
+                        local_files[download_file],
+                    )
+                # The state of the copied files is stored with the box
+                # files, a change of the state indicates a new version
+                # of the box in the source directory
+                local_source_state = (
+                    local_source_state
+                    or self._get_local_source_state(
+                        local_source_dir, box_files + checksum_files
+                    )
+                )
+                with open(
+                    self.box_stage.register(local_source_state_file), 'w'
+                ) as state:
+                    state.write(local_source_state)
+            elif download:
                 for download_file in download_files:
                     log.info('Downloading {0}'.format(download_file))
                     local_files[download_file] = self.box_stage.register(
@@ -190,6 +255,15 @@ class BoxDownload:
                     and (snapshot or not box_file.endswith('.qcow2'))
                 )
             ]
+            if verify_files and local_source_dir and not checksum_files:
+                # The box files from a local source are trusted, e.g
+                # the results of a kiwi build of the box on this host.
+                # Verification takes place if checksums are configured
+                log.warning(
+                    'No checksums configured for the box files from '
+                    '{0}, box files are not verified'.format(local_source_dir)
+                )
+                verify_files = []
             if verify_files:
                 try:
                     checksums = self._get_verified_checksums(
@@ -211,7 +285,7 @@ class BoxDownload:
                 local_box_file = os.sep.join([self.box_dir, box_file])
                 if box_file.endswith('.qcow2'):
                     self.system = local_box_file
-                if box_file.endswith('.tar.xz'):
+                if BoxBuildDefaults.is_box_kernel_tarball(box_file):
                     self.kernel = self._extract_kernel_from_tarball(
                         local_box_file
                     )
@@ -322,6 +396,124 @@ class BoxDownload:
         log.info('Checksum test {0}'.format(box_file))
         if Checksum(local_box_file).sha256() != checksum:
             raise KiwiBoxChecksumError(f'Checksum failed for {box_file}')
+
+    def _get_local_container_archive(self, container_source: str) -> str:
+        """
+        Path of the local container archive if the given container
+        source of the box is a file:// URI or an absolute path
+
+        :param str container_source: container source of the box
+
+        :rtype: str
+        """
+        if container_source.startswith('file://'):
+            return urlparse(container_source).path
+        if container_source.startswith(os.sep):
+            return container_source
+        return ''
+
+    def _load_container(self, container_archive: str) -> str:
+        """
+        Load the given container archive by podman
+
+        The name of the loaded container image is stored along with
+        the state of the container archive in the box directory.
+        The container archive is only loaded again if its state
+        changed or if the loaded container image does not exist
+
+        :param str container_archive: path of the container archive
+
+        :raises KiwiBoxDownloadError: if the container load failed
+
+        :return: name of the loaded container image
+
+        :rtype: str
+        """
+        container_state_file = os.sep.join(
+            [self.box_dir, 'container_source.state']
+        )
+        container_state = self._get_local_source_state(
+            os.path.dirname(container_archive),
+            [os.path.basename(container_archive)],
+        )
+        loaded_image, _, loaded_state = self._read_file(
+            container_state_file
+        ).partition(os.linesep)
+        if (
+            loaded_image
+            and (not container_state or container_state == loaded_state)
+            and Command.run(
+                ['sudo', 'podman', 'image', 'exists', loaded_image],
+                raise_on_error=False,
+            ).returncode
+            == 0
+        ):
+            log.info(f'Using loaded box container: {loaded_image}')
+            return loaded_image
+        log.info(f'Loading box container: {container_archive}')
+        container_load = Command.run(
+            ['sudo', 'podman', 'load', '-i', container_archive],
+            raise_on_error=False,
+        )
+        # podman reports: Loaded image: NAME, or Loaded image(s): NAME,...
+        loaded_images = re.findall(
+            r'^Loaded image(?:\(s\))?: *(.+)$',
+            container_load.output or '',
+            re.MULTILINE,
+        )
+        if container_load.returncode != 0 or not loaded_images:
+            raise KiwiBoxDownloadError(
+                'Failed to load box container {0}: {1}'.format(
+                    container_archive, container_load.error
+                )
+            )
+        loaded_image = loaded_images[-1].split(',')[0].strip()
+        log.info(f'Loaded box container: {loaded_image}')
+        with open(container_state_file, 'w') as state:
+            state.write(loaded_image + os.linesep + container_state)
+        return loaded_image
+
+    def _get_local_source_state(
+        self, source_dir: str, source_files: List[str]
+    ) -> str:
+        """
+        State of the given files in the local box source directory
+
+        The state consists of the source directory and the size
+        and modification time of each file. It does not depend on
+        the box files in the cache, which change if the box is
+        used without snapshot mode
+
+        :param str source_dir: local box source directory
+        :param list source_files: names of the files in source_dir
+
+        :return: state information, empty if a file is not accessible
+
+        :rtype: str
+        """
+        state = [source_dir]
+        for source_file in source_files:
+            try:
+                file_stat = os.stat(os.sep.join([source_dir, source_file]))
+            except OSError as issue:
+                log.warning(
+                    'Update check for box from {0} failed: {1}'.format(
+                        source_dir, issue
+                    )
+                )
+                return ''
+            state.append(
+                '{0} {1} {2}'.format(
+                    source_file, file_stat.st_size, file_stat.st_mtime_ns
+                )
+            )
+        return os.linesep.join(state) + os.linesep
+
+    def _read_file(self, filename: str) -> str:
+        if not os.path.isfile(filename):
+            return ''
+        with open(filename) as file_data:
+            return file_data.read()
 
     def _wipe_staged_files(self, staged_files: Iterable[str]) -> None:
         for staged_file in staged_files:
