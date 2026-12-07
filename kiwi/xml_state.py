@@ -3617,9 +3617,7 @@ class XMLState:
         return image_types
 
     @staticmethod
-    def _matches_profiles(
-        selector: Optional[str], profiles: List[str]
-    ) -> bool:
+    def _matches_profiles(selector: Optional[str], profiles: List[str]) -> bool:
         """Check a section's profile selector against the active profiles."""
         if not selector:
             return True
