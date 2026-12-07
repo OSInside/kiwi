@@ -393,6 +393,7 @@ class BootLoaderConfigGrub2(BootLoaderConfigBase):
         self._fix_grub_loader_entries_boot_cmdline()
         self._fix_grub_loader_entries_linux_and_initrd_paths()
         self._fix_grub_etc_kernel_cmdline()
+        self._fix_grub_env_blsdir(self.root_mount.mountpoint)
 
         # Select the menu entry of the first kernel flavor as default
         self._setup_kernel_flavor_default_entry(config_file)
@@ -441,6 +442,7 @@ class BootLoaderConfigGrub2(BootLoaderConfigBase):
             self.xml_state.get_build_type_bootloader_environment_variables(),
             root_dir,
         )
+        self._fix_grub_env_blsdir(root_dir)
 
         dracut_setup = self.xml_state.get_dracut_config('setup')
         if dracut_setup.uefi:
@@ -1847,6 +1849,44 @@ class BootLoaderConfigGrub2(BootLoaderConfigBase):
 
     def _get_shim_install(self) -> Optional[str]:
         return Path.which(filename='shim-install', root_dir=self.boot_dir)
+
+    def _fix_grub_env_blsdir(self, root_dir: str) -> None:
+        """
+        Unset the blsdir variable in the grub environment
+
+        grub2-mkconfig stores blsdir in the grub environment if the
+        boot loader entries are on btrfs or zfs. The value is the path
+        relative to the root of that filesystem in the image build
+        environment, e.g. the chroot path of the image root tree.
+        With it the installed system fails to detect the blscfg
+        entries and GRUB cannot boot the system. Without blsdir GRUB
+        uses the default location of the entries
+
+        :param str root_dir: root tree of the image
+        """
+        grubenv_file = os.sep.join(
+            [root_dir, 'boot', self.boot_directory_name, 'grubenv']
+        )
+        try:
+            with open(grubenv_file, 'rb') as grubenv:
+                blsdir_set = any(
+                    line.startswith(b'blsdir=') for line in grubenv
+                )
+        except OSError:
+            # no grub environment, nothing to fix
+            return
+        if blsdir_set:
+            log.info('Unset blsdir from the build environment in grubenv')
+            Command.run(
+                [
+                    'chroot',
+                    root_dir,
+                    'grub2-editenv',
+                    '-',
+                    'unset',
+                    'blsdir',
+                ]
+            )
 
     def _fix_grub_etc_kernel_cmdline(self) -> None:
         if self.cmdline:
