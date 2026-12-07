@@ -1113,6 +1113,41 @@ class TestBootLoaderConfigGrub2:
             == 'gnulinux-6.4.0-3-rt-advanced-UUID'
         )
 
+    @patch('kiwi.bootloader.config.grub2.Command.run')
+    def test_fix_grub_env_blsdir(self, mock_Command_run, tmp_path):
+        grubenv = tmp_path / 'boot' / 'grub2' / 'grubenv'
+        grubenv.parent.mkdir(parents=True)
+        grubenv.write_text(
+            '# GRUB Environment Block\n'
+            'saved_entry=0\n'
+            'blsdir=/var/lib/build/root/boot/loader/entries\n'
+            '#####\n'
+        )
+        with self._caplog.at_level(logging.INFO):
+            self.bootloader._fix_grub_env_blsdir(str(tmp_path))
+        mock_Command_run.assert_called_once_with(
+            [
+                'chroot',
+                str(tmp_path),
+                'grub2-editenv',
+                '-',
+                'unset',
+                'blsdir',
+            ]
+        )
+        assert 'Unset blsdir' in self._caplog.text
+
+    @patch('kiwi.bootloader.config.grub2.Command.run')
+    def test_fix_grub_env_blsdir_not_set(self, mock_Command_run, tmp_path):
+        # without a grub environment there is nothing to fix
+        self.bootloader._fix_grub_env_blsdir(str(tmp_path))
+        # a grub environment without blsdir is left untouched
+        grubenv = tmp_path / 'boot' / 'grub2' / 'grubenv'
+        grubenv.parent.mkdir(parents=True)
+        grubenv.write_text('# GRUB Environment Block\nsaved_entry=0\n')
+        self.bootloader._fix_grub_env_blsdir(str(tmp_path))
+        assert not mock_Command_run.called
+
     def test_fix_grub_etc_kernel_cmdline(self, tmp_path):
         self.bootloader.root_mount = Mock()
         self.bootloader.root_mount.mountpoint = str(tmp_path)
@@ -1265,12 +1300,18 @@ class TestBootLoaderConfigGrub2:
         with patch('builtins.open', create=True) as mock_open:
             mock_open_grub = MagicMock(spec=io.IOBase)
             mock_open_menu = MagicMock(spec=io.IOBase)
+            mock_open_grubenv = MagicMock(spec=io.IOBase)
+            mock_open_grubenv.return_value.__enter__.return_value = iter(
+                [b'# GRUB Environment Block\n', b'blsdir=/build/root\n']
+            )
 
             def open_file(filename, mode=None):
                 if filename == 'root_mount_point/boot/grub2/grub.cfg':
                     return mock_open_grub.return_value
                 elif filename == 'some_entry.conf':
                     return mock_open_menu.return_value
+                elif filename == 'root_mount_point/boot/grub2/grubenv':
+                    return mock_open_grubenv.return_value
 
             mock_open.side_effect = open_file
 
@@ -1336,6 +1377,16 @@ class TestBootLoaderConfigGrub2:
                         '-',
                         'set',
                         'root=overlay:UUID=ID',
+                    ]
+                ),
+                call(
+                    [
+                        'chroot',
+                        self.bootloader.root_mount.mountpoint,
+                        'grub2-editenv',
+                        '-',
+                        'unset',
+                        'blsdir',
                     ]
                 ),
             ]
@@ -2056,6 +2107,10 @@ class TestBootLoaderConfigGrub2:
         self.firmware.efi_mode = Mock(return_value='uefi')
         self.bootloader.early_boot_script_efi = 'efi/EFI/BOOT/grub.cfg'
         self.bootloader.boot_uuid = 'rootfs-uuid'
+        # blsdir from the build environment in the root tree
+        (tmp_path / 'boot' / 'grub2' / 'grubenv').write_text(
+            '# GRUB Environment Block\nblsdir=/build/root\n'
+        )
 
         self.bootloader.setup_disk_image_config_on_tree(
             root_dir, 'splash root=PARTUUID=0816'
@@ -2070,9 +2125,12 @@ class TestBootLoaderConfigGrub2:
         assert self.bootloader.cmdline == 'splash root=PARTUUID=0816'
         assert self.bootloader.cmdline_failsafe == failsafe_cmdline
         mock_setup_default_grub.assert_called_once_with(root_dir)
-        mock_Command_run.assert_called_once_with(
-            ['chroot', root_dir, 'grub2-editenv', '-', 'set', 'some=value']
-        )
+        assert mock_Command_run.call_args_list == [
+            call(
+                ['chroot', root_dir, 'grub2-editenv', '-', 'set', 'some=value']
+            ),
+            call(['chroot', root_dir, 'grub2-editenv', '-', 'unset', 'blsdir']),
+        ]
         mock_BootImageBase.assert_called_with(self.state, root_dir, root_dir)
         config = (tmp_path / 'boot' / 'grub2' / 'grub.cfg').read_text()
         assert 'search --no-floppy --fs-uuid --set=root rootfs-uuid\n' in config
