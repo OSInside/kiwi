@@ -1113,6 +1113,33 @@ class TestBootLoaderConfigGrub2:
             == 'gnulinux-6.4.0-3-rt-advanced-UUID'
         )
 
+    def test_fix_grub_etc_kernel_cmdline(self, tmp_path):
+        self.bootloader.root_mount = Mock()
+        self.bootloader.root_mount.mountpoint = str(tmp_path)
+        etc_kernel = tmp_path / 'etc' / 'kernel'
+        etc_kernel.mkdir(parents=True)
+        cmdline_file = etc_kernel / 'cmdline'
+        cmdline_file.write_text('root=/dev/loop0p3 splash=silent\nstale\n')
+        with self._caplog.at_level(logging.DEBUG):
+            self.bootloader._fix_grub_etc_kernel_cmdline()
+        # the existing file is replaced by the image kernel cmdline
+        assert cmdline_file.read_text() == (
+            'some-cmdline root=UUID=foo' + os.linesep
+        )
+        assert (
+            'Updating etc/kernel/cmdline to: some-cmdline root=UUID=foo'
+            in self._caplog.text
+        )
+
+    def test_fix_grub_etc_kernel_cmdline_no_cmdline_file(self, tmp_path):
+        self.bootloader.root_mount = Mock()
+        self.bootloader.root_mount.mountpoint = str(tmp_path)
+        with self._caplog.at_level(logging.DEBUG):
+            self.bootloader._fix_grub_etc_kernel_cmdline()
+        # an image without /etc/kernel/cmdline does not get one
+        assert not (tmp_path / 'etc' / 'kernel' / 'cmdline').exists()
+        assert 'etc/kernel/cmdline' not in self._caplog.text
+
     def _setup_kernel_flavor_root(self, root_dir, entries=()):
         for version in ['6.4.0-9-default', '6.4.0-3-rt', '6.4.0-1-rt']:
             modules_dir = root_dir / 'lib' / 'modules' / version

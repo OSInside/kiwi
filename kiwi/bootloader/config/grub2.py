@@ -392,6 +392,7 @@ class BootLoaderConfigGrub2(BootLoaderConfigBase):
         self._fix_grub_root_device_reference(config_file, boot_options)
         self._fix_grub_loader_entries_boot_cmdline()
         self._fix_grub_loader_entries_linux_and_initrd_paths()
+        self._fix_grub_etc_kernel_cmdline()
 
         # Select the menu entry of the first kernel flavor as default
         self._setup_kernel_flavor_default_entry(config_file)
@@ -1846,6 +1847,18 @@ class BootLoaderConfigGrub2(BootLoaderConfigBase):
 
     def _get_shim_install(self) -> Optional[str]:
         return Path.which(filename='shim-install', root_dir=self.boot_dir)
+
+    def _fix_grub_etc_kernel_cmdline(self) -> None:
+        if self.cmdline:
+            assert self.root_mount is not None
+            etc_kernel_cmdline_file = ''.join(
+                [self.root_mount.mountpoint, '/etc/kernel/cmdline']
+            )
+            if os.path.exists(etc_kernel_cmdline_file):
+                log.debug(f'Updating etc/kernel/cmdline to: {self.cmdline}')
+                with open(etc_kernel_cmdline_file, 'w') as etc_kernel_cmdline:
+                    etc_kernel_cmdline.write(self.cmdline)
+                    etc_kernel_cmdline.write(os.linesep)
 
     def _fix_grub_root_device_reference(
         self, config_file: str, boot_options: Dict
