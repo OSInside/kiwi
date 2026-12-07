@@ -74,8 +74,5 @@ class BootLoaderConfigCustom(BootLoaderConfigBase):
     ) -> None:
         raise NotImplementedError
 
-    def setup_sysconfig_bootloader(self) -> None:
-        raise NotImplementedError
-
     def write(self) -> None:
         raise NotImplementedError

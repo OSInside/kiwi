@@ -52,10 +52,6 @@ class TestBootLoaderConfigCustom:
         with raises(NotImplementedError):
             self.bootloader.setup_live_image_config(Mock())
 
-    def test_setup_sysconfig_bootloader(self):
-        with raises(NotImplementedError):
-            self.bootloader.setup_sysconfig_bootloader()
-
     def test_write(self):
         with raises(NotImplementedError):
             self.bootloader.write()

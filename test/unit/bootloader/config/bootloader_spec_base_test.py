@@ -79,10 +79,6 @@ class TestBootLoaderSpecBase:
         # just pass
         self.bootloader.write()
 
-    def test_setup_sysconfig_bootloader(self):
-        # just pass
-        self.bootloader.setup_sysconfig_bootloader()
-
     def test_write_meta_data(self):
         # just pass
         self.bootloader.write_meta_data()

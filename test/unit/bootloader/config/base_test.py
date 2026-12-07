@@ -47,9 +47,6 @@ class BootLoaderConfigTestImpl(BootLoaderConfigBase):
     def setup_live_boot_images(self, mbrid, lookup_path=None):
         return super().setup_live_boot_images(mbrid, lookup_path)
 
-    def setup_sysconfig_bootloader(self):
-        return super().setup_sysconfig_bootloader()
-
 
 class TestBootLoaderConfigBase:
     @fixture(autouse=True)

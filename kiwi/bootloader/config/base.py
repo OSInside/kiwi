@@ -225,15 +225,6 @@ class BootLoaderConfigBase(ABC):
         Implementation in specialized bootloader class required
         """
 
-    @abstractmethod
-    def setup_sysconfig_bootloader(self) -> None:
-        """
-        Create or update etc/sysconfig/bootloader by parameters
-        required according to the bootloader setup
-
-        Implementation in specialized bootloader class required
-        """
-
     def create_efi_path(self, in_sub_dir: str = 'boot/efi') -> str:
         """
         Create standard EFI boot directory structure

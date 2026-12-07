@@ -243,9 +243,6 @@ class BootLoaderConfigGrub2(BootLoaderConfigBase):
             with open(config_file, 'w') as config:
                 config.write(self.config)
 
-    def setup_sysconfig_bootloader(self) -> None:
-        raise NotImplementedError
-
     def write_meta_data(
         self,
         root_device: Optional[str] = None,
@@ -258,7 +255,6 @@ class BootLoaderConfigGrub2(BootLoaderConfigBase):
         * cmdline arguments initialization
         * etc/default/grub setup file
         * etc/default/zipl2grub.conf.in (s390 only)
-        * etc/sysconfig/bootloader
 
         :param string root_device: root device node
         :param string write_device: overlay root write device node

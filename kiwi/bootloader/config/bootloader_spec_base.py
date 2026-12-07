@@ -76,13 +76,6 @@ class BootLoaderSpecBase(BootLoaderConfigBase):
         """
         pass
 
-    def setup_sysconfig_bootloader(self) -> None:
-        """
-        For bootloaders following the bootloader spec
-        no setting to sysconfig/bootloader will be made
-        """
-        pass
-
     def write_meta_data(
         self,
         root_device: Optional[str] = None,
