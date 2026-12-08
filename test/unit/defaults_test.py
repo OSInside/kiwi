@@ -363,3 +363,6 @@ class TestDefaults:
 
     def test_get_default_packager_tool_unknown(self):
         assert Defaults.get_default_packager_tool('unknown') is None
+
+    def test_get_default_packager_tool_supermin(self):
+        assert Defaults.get_default_packager_tool('supermin') == 'rpm'

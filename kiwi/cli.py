@@ -1248,8 +1248,10 @@ class Cli:
         box_memory: Annotated[
             Optional[str],
             typer.Option(
-                help='<vmgb> Number of GBs to reserve as main memory '
-                'for the virtual machine. By default 8GB will be used.'
+                help='<memory> Main memory of the virtual machine, '
+                'passed to the QEMU option -m, for example 8G. Without '
+                'a unit the size is in MiB. By default the memory from '
+                'the box configuration will be used.'
             ),
         ] = None,
         box_console: Annotated[

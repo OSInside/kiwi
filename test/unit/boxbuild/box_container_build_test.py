@@ -149,6 +149,42 @@ class TestBoxContainerBuild:
                 )
 
     @patch('os.path.isdir')
+    @patch('os.path.exists')
+    @patch('os.environ')
+    @patch('os.system')
+    @patch('kiwi.boxbuild.box_build.BoxBuildDefaults.create_build_target_dir')
+    @patch('kiwi.boxbuild.box_container_build.NamedTemporaryFile')
+    def test_run_build_result_missing(
+        self,
+        mock_NamedTemporaryFile,
+        mock_create_build_target_dir,
+        mock_os_system,
+        mock_os_environ,
+        mock_os_path_exists,
+        mock_os_path_isdir,
+    ):
+        # the box did not write a build result, e.g. the box
+        # container failed to start
+        mock_os_path_isdir.return_value = True
+        mock_os_path_exists.side_effect = lambda path: path.endswith('desc')
+        tmpfile = Mock()
+        tmpfile.name = 'tmpfile'
+        mock_NamedTemporaryFile.return_value = tmpfile
+        with patch('builtins.open', create=True):
+            with raises(KiwiBoxBuildError, match='Box build did not run'):
+                self.build.run(
+                    [
+                        'system',
+                        'build',
+                        '--description',
+                        'desc',
+                        '--target-dir',
+                        'target',
+                    ]
+                )
+        assert self.build.kiwi_exit == 1
+
+    @patch('os.path.isdir')
     @patch('os.path.abspath')
     @patch('os.path.exists')
     @patch('os.environ')
@@ -245,12 +281,16 @@ class TestBoxContainerBuild:
     ):
         mock_os_path_isdir.return_value = True
         mock_os_abspath.side_effect = lambda path: path
-        mock_os_path_exists.side_effect = lambda path: path == 'desc'
+        mock_os_path_exists.side_effect = lambda path: path in (
+            'desc',
+            'target/result.code',
+        )
         tmpfile = Mock()
         tmpfile.name = 'tmpfile'
         mock_NamedTemporaryFile.return_value = tmpfile
         with patch('builtins.open', create=True) as mock_open:
             file_handle = mock_open.return_value.__enter__.return_value
+            file_handle.readline.return_value = '0'
             self.build.run(
                 [
                     '--type',
