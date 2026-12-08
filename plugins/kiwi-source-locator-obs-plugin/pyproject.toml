@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "kiwi-source-locator-obs-plugin"
-version = "11.1.30"
+version = "11.1.31"
 description = "KIWI - Source locator plugin for the Open Build Service"
 license = "GPL-3.0-or-later"
 readme = "README.rst"
@@ -45,7 +45,7 @@ python = "^3.9"
 # The version of kiwi and of the plugin are kept in sync,
 # see .bumpversion.cfg of kiwi. kiwi requires the plugin
 # in turn, pip and poetry resolve the circular dependency
-kiwi = ">=11.1.30"
+kiwi = ">=11.1.31"
 requests = ">=2.25.0"
 
 [tool.poetry.plugins]

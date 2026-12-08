@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "kiwi"
-version = "11.1.30"
+version = "11.1.31"
 description = "KIWI - Appliance Builder"
 license = "GPL-3.0-or-later"
 readme = "README.rst"
@@ -68,7 +68,7 @@ rich = ">=13.9.4"
 # source locator plugin maintained in the kiwi source tree, kiwi
 # provides them as before. The version of kiwi and of the plugin
 # are kept in sync, see .bumpversion.cfg
-kiwi-source-locator-obs-plugin = ">=11.1.30"
+kiwi-source-locator-obs-plugin = ">=11.1.31"
 
 # Optional dependencies for markup extra
 anymarkup-core = { version = ">=0.8.0", optional = true }
