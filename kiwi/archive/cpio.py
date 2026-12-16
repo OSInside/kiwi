@@ -61,7 +61,7 @@ class ArchiveCpio:
                 if find_excludes:
                     find_excludes.append('-or')
                 find_excludes.append('-path')
-                find_excludes.append('.' + path)
+                find_excludes.append('./' + path.lstrip('/'))
                 find_excludes.append('-prune')
             find_excludes.append('-o')
             find_excludes.append('-print')
