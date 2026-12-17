@@ -493,6 +493,14 @@ eficsm="true|false":
   CSM mode is enabled.
   Only available for the `oem` and `iso` types.
 
+eficsmpartsize="nonNegativeInteger":
+  For images with an EFI layout and enabled CSM (BIOS) mode,
+  this attribute specifies the size in MB of the EFI CSM
+  (legacy BIOS boot) partition. If not set, the EFI CSM partition
+  size is set to 2 MB. To not create this partition at all,
+  set `eficsm="false"`.
+  Only available for the `oem` type.
+
 
 efipartsize="nonNegativeInteger":
   For images with an EFI fat partition, this attribute

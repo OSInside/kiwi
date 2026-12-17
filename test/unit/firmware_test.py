@@ -17,8 +17,13 @@ class TestFirmWare:
 
         xml_state.build_type.get_efiparttable.return_value = None
         xml_state.build_type.get_efipartsize.return_value = None
+        xml_state.build_type.get_eficsmpartsize.return_value = None
         xml_state.build_type.get_firmware.return_value = 'efi'
         self.firmware_efi = FirmWare(xml_state)
+
+        xml_state.build_type.get_eficsmpartsize.return_value = 1
+        self.firmware_efi_custom_csm_part = FirmWare(xml_state)
+        xml_state.build_type.get_eficsmpartsize.return_value = None
 
         xml_state.build_type.get_efiparttable.return_value = 'msdos'
         xml_state.build_type.get_efipartsize.return_value = None
@@ -110,6 +115,10 @@ class TestFirmWare:
     def test_get_legacy_bios_partition_size(self):
         assert self.firmware_bios.get_legacy_bios_partition_size() == 0
         assert self.firmware_efi.get_legacy_bios_partition_size() == 2
+        assert (
+            self.firmware_efi_custom_csm_part.get_legacy_bios_partition_size()
+            == 1
+        )
 
     def test_get_efi_partition_size(self):
         assert self.firmware_bios.get_efi_partition_size() == 0

@@ -2591,6 +2591,19 @@ CSM mode is enabled</a:documentation>
         <sch:param name="types" value="oem iso"/>
       </sch:pattern>
     </define>
+    <define name="k.type.eficsmpartsize.attribute">
+      <attribute name="eficsmpartsize">
+        <a:documentation>For images with an EFI layout and enabled CSM (BIOS) mode,
+this attribute specifies the size of the EFI CSM (legacy
+BIOS boot) partition in MB. If not set the size of the
+partition is set to 2 MB</a:documentation>
+        <data type="nonNegativeInteger"/>
+      </attribute>
+      <sch:pattern id="eficsmpartsize" is-a="image_type">
+        <sch:param name="attr" value="eficsmpartsize"/>
+        <sch:param name="types" value="oem"/>
+      </sch:pattern>
+    </define>
     <define name="k.type.efifatimagesize.attribute">
       <attribute name="efifatimagesize">
         <a:documentation>For ISO images (live and install) the EFI boot requires
@@ -3691,6 +3704,9 @@ partition if present</a:documentation>
         </optional>
         <optional>
           <ref name="k.type.eficsm.attribute"/>
+        </optional>
+        <optional>
+          <ref name="k.type.eficsmpartsize.attribute"/>
         </optional>
         <optional>
           <ref name="k.type.efiparttable.attribute"/>

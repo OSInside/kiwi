@@ -41,6 +41,7 @@ class FirmWare:
         self.zipl_target_type = xml_state.get_build_type_bootloader_targettype()
         self.firmware = xml_state.build_type.get_firmware()
         self.efipart_mbytes = xml_state.build_type.get_efipartsize()
+        self.eficsmpart_mbytes = xml_state.build_type.get_eficsmpartsize()
         self.efi_partition_table = xml_state.build_type.get_efiparttable()
         self.gpt_hybrid_mbr = xml_state.build_type.get_gpt_hybrid_mbr()
         self.efi_csm = (
@@ -181,7 +182,10 @@ class FirmWare:
         :rtype: int
         """
         if self.legacy_bios_mode() and self.efi_mode():
-            return Defaults.get_default_legacy_bios_mbytes()
+            if self.eficsmpart_mbytes:
+                return self.eficsmpart_mbytes
+            else:
+                return Defaults.get_default_legacy_bios_mbytes()
         else:
             return 0
 
