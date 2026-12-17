@@ -66,6 +66,10 @@ case "${overlayroot}" in
         root="block:/dev/etherd/${root}"
         need_network=1
         rootok=1
+        # The aoe module is not loaded automatically, there is
+        # no hardware which would trigger it. The AoE discovery
+        # is triggered via the rule from kiwi-overlay-genrules.sh
+        modprobe -q aoe
     ;;
 esac
 

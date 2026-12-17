@@ -23,9 +23,12 @@ install() {
     inst_multiple \
         lsblk losetup grep cut mount nbd-client
     inst_hook cmdline 30 "${moddir}/parse-kiwi-overlay.sh"
+    inst_hook pre-udev 30 "${moddir}/kiwi-overlay-genrules.sh"
     # kiwi-repart priority pre-mount hook is 20
     # overlay pre-mount needs to happend after any repartition
     inst_hook pre-mount 30 "${moddir}/kiwi-overlay-root.sh"
+    inst_script "${moddir}/kiwi-aoe-discover.sh" \
+        "/sbin/kiwi-aoe-discover"
     inst_script "${moddir}/kiwi-generator.sh" \
         "${systemdutildir}/system-generators/dracut-kiwi-generator"
     dracut_need_initqueue
