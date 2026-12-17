@@ -208,9 +208,7 @@ class LiveImageBuilder:
 
                 # create dracut initrd for live image
                 with log.step('Creating live ISO boot image(s)'):
-                    self.create_live_iso_boot_images(
-                        bootloader_config, modules=['pollcdrom']
-                    )
+                    self.create_live_iso_boot_images(bootloader_config)
 
         # setup kernel file(s) and initrd in ISO boot layout
         if self.bootloader != 'systemd_boot':
@@ -424,9 +422,7 @@ class LiveImageBuilder:
                 'Rebuilding live ISO boot image(s) to include veritysetup'
             ):
                 with self._create_bootloader_instance() as bootloader_config:
-                    self.create_live_iso_boot_images(
-                        bootloader_config, modules=['pollcdrom']
-                    )
+                    self.create_live_iso_boot_images(bootloader_config)
             if self.bootloader != 'systemd_boot':
                 self._setup_live_iso_kernel_and_initrd()
 

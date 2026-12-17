@@ -569,10 +569,9 @@ class TestLiveImageBuilder:
 
         assert self.boot_image_task.include_module.call_args_list == [
             call('kiwi-live'),
-            call('pollcdrom'),
         ]
         self.boot_image_task.write_system_config_file.assert_called_once_with(
-            config={'modules': ['kiwi-live', 'pollcdrom']},
+            config={'modules': ['kiwi-live']},
             config_file='root_dir/etc/dracut.conf.d/02-livecd.conf',
         )
 
