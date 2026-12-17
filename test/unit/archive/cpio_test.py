@@ -1,5 +1,7 @@
 from unittest.mock import patch
 
+from pytest import mark
+
 from kiwi.archive.cpio import ArchiveCpio
 
 
@@ -10,9 +12,12 @@ class TestArchiveCpio:
     def setup_method(self, cls):
         self.setup()
 
+    @mark.parametrize(
+        'excludes', [['/boot', '/var/cache'], ['boot', 'var/cache']]
+    )
     @patch('kiwi.archive.cpio.Command.run')
-    def test_create(self, mock_command):
-        self.archive.create('source-dir', ['/boot', '/var/cache'])
+    def test_create(self, mock_command, excludes):
+        self.archive.create('source-dir', excludes)
         find_command = (
             'find . -path ./boot -prune -or -path ./var/cache -prune -o -print'
         )
