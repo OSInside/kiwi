@@ -1776,6 +1776,16 @@ div {
             sch:param [ name = "attr" value = "eficsm" ]
             sch:param [ name = "types" value = "oem iso" ]
         ]
+    k.type.eficsmpartsize.attribute =
+        ## For images with an EFI layout and enabled CSM (BIOS) mode,
+        ## this attribute specifies the size of the EFI CSM (legacy
+        ## BIOS boot) partition in MB. If not set the size of the
+        ## partition is set to 2 MB
+        attribute eficsmpartsize { xsd:nonNegativeInteger }
+        >> sch:pattern [ id = "eficsmpartsize" is-a = "image_type"
+            sch:param [ name = "attr" value = "eficsmpartsize" ]
+            sch:param [ name = "types" value = "oem" ]
+        ]
     k.type.efifatimagesize.attribute =
         ## For ISO images (live and install) the EFI boot requires
         ## an embedded FAT image. This attribute specifies the size
@@ -2566,6 +2576,7 @@ div {
         k.type.efimountoptions.attribute? &
         k.type.efifatimagesize.attribute? &
         k.type.eficsm.attribute? &
+        k.type.eficsmpartsize.attribute? &
         k.type.efiparttable.attribute? &
         k.type.disk_builder.attribute? &
         k.type.dosparttable_extended_layout.attribute? &

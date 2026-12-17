@@ -6359,6 +6359,7 @@ class type_(GeneratedsSuper):
         efimountoptions=None,
         efifatimagesize=None,
         eficsm=None,
+        eficsmpartsize=None,
         efiparttable=None,
         disk_builder=None,
         dosparttable_extended_layout=None,
@@ -6473,6 +6474,7 @@ class type_(GeneratedsSuper):
         self.efimountoptions = _cast(None, efimountoptions)
         self.efifatimagesize = _cast(int, efifatimagesize)
         self.eficsm = _cast(bool, eficsm)
+        self.eficsmpartsize = _cast(int, eficsmpartsize)
         self.efiparttable = _cast(None, efiparttable)
         self.disk_builder = _cast(None, disk_builder)
         self.dosparttable_extended_layout = _cast(
@@ -6894,6 +6896,12 @@ class type_(GeneratedsSuper):
 
     def set_eficsm(self, eficsm):
         self.eficsm = eficsm
+
+    def get_eficsmpartsize(self):
+        return self.eficsmpartsize
+
+    def set_eficsmpartsize(self, eficsmpartsize):
+        self.eficsmpartsize = eficsmpartsize
 
     def get_efiparttable(self):
         return self.efiparttable
@@ -7791,6 +7799,17 @@ class type_(GeneratedsSuper):
             outfile.write(
                 ' eficsm="%s"'
                 % self.gds_format_boolean(self.eficsm, input_name='eficsm')
+            )
+        if (
+            self.eficsmpartsize is not None
+            and 'eficsmpartsize' not in already_processed
+        ):
+            already_processed.add('eficsmpartsize')
+            outfile.write(
+                ' eficsmpartsize="%s"'
+                % self.gds_format_integer(
+                    self.eficsmpartsize, input_name='eficsmpartsize'
+                )
             )
         if (
             self.efiparttable is not None
@@ -9088,6 +9107,15 @@ class type_(GeneratedsSuper):
                 self.eficsm = False
             else:
                 raise_parse_error(node, 'Bad boolean attribute')
+        value = find_attr_value_('eficsmpartsize', node)
+        if value is not None and 'eficsmpartsize' not in already_processed:
+            already_processed.add('eficsmpartsize')
+            try:
+                self.eficsmpartsize = int(value)
+            except ValueError as exp:
+                raise_parse_error(node, 'Bad integer attribute: %s' % exp)
+            if self.eficsmpartsize < 0:
+                raise_parse_error(node, 'Invalid NonNegativeInteger')
         value = find_attr_value_('efiparttable', node)
         if value is not None and 'efiparttable' not in already_processed:
             already_processed.add('efiparttable')
