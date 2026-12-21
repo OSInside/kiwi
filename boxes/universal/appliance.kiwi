@@ -105,6 +105,7 @@
         <package name="mariadb-connector-c-config" arch="s390x"/>
         <package name="syslinux" arch="x86_64"/>
         <package name="kiwi-systemdeps"/>
+        <package name="supermin"/>
         <package name="fuse3"/>
         <package name="fuse-common"/>
         <package name="netcat"/>
