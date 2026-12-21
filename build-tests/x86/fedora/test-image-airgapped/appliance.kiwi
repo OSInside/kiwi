@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<image schemaversion="8.5" name="kiwi-test-image-airgapped">
+    <description type="system">
+        <author>Marcus Schäfer</author>
+        <contact>marcus.schaefer@gmail.com</contact>
+        <specification>Airgapped VM test build</specification>
+    </description>
+    <preferences>
+        <version>1.43.0</version>
+        <packagemanager>supermin</packagemanager>
+        <timezone>UTC</timezone>
+    </preferences>
+    <preferences>
+        <type
+            image="oem"
+            filesystem="btrfs"
+            firmware="uefi"
+            format="qcow2"
+            disk_builder="systemd-repart"
+            eficsm="false"
+            efipartsize="100"
+            formatoptions="preallocation=metadata,compat=1.1,lazy_refcounts=on"
+        >
+            <oemconfig>
+                <oem-resize>true</oem-resize>
+            </oemconfig>
+            <bootloader name="grub2"/>
+            <size unit="G">50</size>
+        </type>
+    </preferences>
+    <users>
+        <user password="$1$wYJUgpM5$RXMMeASDc035eX.NbYWFl0" home="/root" name="root" groups="root"/>
+    </users>
+    <!-- obsrepositories is required here such that OBS can resolve packages, even though the later build only uses packages installed on the host (the worker) -->
+    <repository type="rpm-md">
+        <source path="obsrepositories:/"/>
+    </repository>
+    <packages type="image">
+        <package name="rpm-build"/>
+        <package name="grub2"/>
+        <package name="grubby"/>
+        <package name="kernel"/>
+        <package name="selinux-policy-targeted"/>
+        <package name="dhclient"/>
+        <package name="glibc-all-langpacks"/>
+        <package name="vim"/>
+        <package name="tzdata"/>
+        <package name="NetworkManager"/>
+        <package name="btrfs-progs"/>
+        <package name="shim" arch="x86_64"/>
+        <package name="dbus-daemon"/>
+        <package name="dracut-kiwi-oem-repart"/>
+        <package name="pam"/>
+        <package name="shadow"/>
+        <package name="grub2-efi-x64-modules"/>
+        <package name="grub2-efi-x64"/>
+        <package name="fedora-release"/>
+        <package name="udev"/>
+    </packages>
+    <packages type="bootstrap">
+        <package name="filesystem"/>
+        <package name="basesystem"/>
+    </packages>
+</image>
