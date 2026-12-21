@@ -16,11 +16,14 @@
 # along with kiwi.  If not, see <http://www.gnu.org/licenses/>
 #
 import os
+import logging
 from typing import List, Dict, Optional
 
 # project
 from kiwi.repository.base import RepositoryBase
-from kiwi.exceptions import KiwiRepositorySetupError
+from kiwi.system.uri import Uri
+
+log = logging.getLogger('kiwi')
 
 
 class RepositorySupermin(RepositoryBase):
@@ -83,15 +86,16 @@ class RepositorySupermin(RepositoryBase):
         architectures: Optional[str] = None,
     ) -> None:
         """
-        Repositories are not supported by supermin
+        Repositories are ignored by supermin, packages are
+        installed from the build host
 
         :param str name: repository name
         :param str uri: repository URI
-
-        :raises KiwiRepositorySetupError: always
         """
-        raise KiwiRepositorySetupError(
-            f'supermin does not support repositories: {name}: {uri}'
+        log.warning(
+            'supermin ignores repository: {0}: {1}'.format(
+                name, Uri.print_sensitive(uri)
+            )
         )
 
     def import_trusted_keys(self, signing_keys: List) -> None:

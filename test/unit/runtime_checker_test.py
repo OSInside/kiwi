@@ -233,10 +233,14 @@ class TestRuntimeChecker:
 
     def test_check_repositories_configured_supermin(self):
         self.xml_state.get_package_manager = Mock(return_value='supermin')
-        with raises(KiwiRuntimeError):
+        with self._caplog.at_level(logging.WARNING):
             self.runtime_checker.check_repositories_configured()
+            assert 'will be ignored' in self._caplog.text
+        self._caplog.clear()
         self.xml_state.delete_repository_sections()
-        self.runtime_checker.check_repositories_configured()
+        with self._caplog.at_level(logging.WARNING):
+            self.runtime_checker.check_repositories_configured()
+            assert 'will be ignored' not in self._caplog.text
 
     def test_check_volume_setup_defines_reserved_labels(self):
         xml_state = XMLState(

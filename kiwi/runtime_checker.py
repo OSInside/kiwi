@@ -65,14 +65,14 @@ class RuntimeChecker:
     def check_repositories_configured(self) -> None:
         """
         Verify that there are repositories configured. For supermin
-        verify that there are no repositories configured, because
-        supermin installs packages from the build host only
+        warn if repositories are configured, because supermin installs
+        packages from the build host only and ignores repositories
         """
         if self.xml_state.get_package_manager() == 'supermin':
             if self.xml_state.get_repository_sections():
-                raise KiwiRuntimeError(
-                    'supermin does not support repositories, '
-                    'packages are installed from the build host'
+                log.warning(
+                    'Repositories are configured but will be ignored, '
+                    'supermin installs packages from the build host'
                 )
         elif not self.xml_state.get_repository_sections():
             raise KiwiRuntimeError('No repositories configured')

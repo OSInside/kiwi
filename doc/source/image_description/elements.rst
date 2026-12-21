@@ -264,7 +264,18 @@ restrictions apply:
   rpm driver.
 * All packages must be installed on the build host. The image is
   identical in distribution, version and architecture to the build host.
-* Repositories are not supported, a `repository` element is an error.
+* Repositories are not used to install packages. Configured
+  `repository` elements are ignored for the package installation and
+  {kiwi} prints a warning. The repositories are however still
+  accessible at build time: local repositories are bind mounted into
+  the image root during the prepare step, at the same path as on the
+  build host. They are available to the `post_bootstrap.sh` and
+  `config.sh` scripts. Remote repositories are reachable if the build
+  host has network access. Custom script code could therefore access
+  configured repositories, for example to fetch additional data.
+  This is possible but contradicts the purpose of an airgapped build.
+  If the build should only use content from the build host, don't
+  configure repositories for supermin.
 * Collections (`namedCollection`), products and package exclusions
   (`ignore`) are not supported.
 * Packages can't be added to the existing root tree, deleted or

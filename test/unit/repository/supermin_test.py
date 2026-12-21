@@ -1,12 +1,15 @@
+import logging
 from unittest.mock import Mock
-from pytest import raises
+from pytest import fixture
 
 from kiwi.repository.supermin import RepositorySupermin
 
-from kiwi.exceptions import KiwiRepositorySetupError
-
 
 class TestRepositorySupermin:
+    @fixture(autouse=True)
+    def inject_fixtures(self, caplog):
+        self._caplog = caplog
+
     def setup(self):
         root_bind = Mock()
         root_bind.root_dir = '/root-dir'
@@ -20,8 +23,10 @@ class TestRepositorySupermin:
         assert self.repo.runtime_config()['command_env']['LANG'] == 'C'
 
     def test_add_repo(self):
-        with raises(KiwiRepositorySetupError):
-            self.repo.add_repo('some', 'https://some')
+        with self._caplog.at_level(logging.WARNING):
+            self.repo.add_repo('some', 'https://user:secret@some')
+            assert 'supermin ignores repository: some' in self._caplog.text
+            assert 'secret' not in self._caplog.text
 
     def test_noop_methods(self):
         self.repo.setup_package_database_configuration()
