@@ -231,16 +231,47 @@ class BoxBuildDefaults:
 
     @staticmethod
     def create_build_target_dir(target_dir: str) -> None:
+        """
+        Create the build target directory and an empty build log.
+        The exit code file of a former build in the target directory
+        is removed, the box writes a new one. A box that does not
+        run the build therefore can't report the result of a former
+        build
+        """
         try:
             pathlib.Path(target_dir).mkdir(parents=True, exist_ok=True)
             build_log_file = os.path.join(
                 target_dir, BoxBuildDefaults.result_log_name
             )
             pathlib.Path(build_log_file).touch()
+            exit_code_file = os.path.join(
+                target_dir, BoxBuildDefaults.result_exitcode_name
+            )
+            pathlib.Path(exit_code_file).unlink(missing_ok=True)
         except Exception as issue:
             raise KiwiBoxTargetPathError(
                 f'Failed to create/setup target path {target_dir}: {issue}'
             )
+
+    @staticmethod
+    def read_build_exit_code(target_dir: str) -> Optional[int]:
+        """
+        Read the exit code of the build written by the box into the
+        build target directory
+
+        :param str target_dir: build target directory
+
+        :return: exit code, or None if the box did not write one
+
+        :rtype: int
+        """
+        exit_code_file = os.path.join(
+            target_dir, BoxBuildDefaults.result_exitcode_name
+        )
+        if not os.path.exists(exit_code_file):
+            return None
+        with open(exit_code_file) as exit_code:
+            return int(exit_code.readline())
 
     @staticmethod
     def get_kiwi_git_box_args(kiwi_git: str) -> List[str]:
