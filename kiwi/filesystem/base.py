@@ -20,7 +20,6 @@ import uuid
 import random
 import logging
 import copy
-from functools import reduce
 from types import TracebackType
 from typing import Dict, List, Optional, Type
 
@@ -390,7 +389,7 @@ class FileSystemBase:
         """
         sde = Reproducible.get_source_date_epoch()
         if sde is not None:
-            label_seed = reduce(lambda x, y: x + y, map(ord, label))
+            label_seed = sum(map(ord, label))
             epoch_seed = label_seed + sde
             log.info(
                 'Using UUID seed SOURCE_DATE_EPOCH:{0} + LABEL:{1}={2}'.format(
