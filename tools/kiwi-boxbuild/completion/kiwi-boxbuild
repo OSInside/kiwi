@@ -14,7 +14,7 @@ _kiwi_boxbuild_boxes="fedora leap tumbleweed ubuntu universal"
 _kiwi_boxbuild_value_options="
     --profile --type --kiwi-file --config --box-config
     --box --box-memory --box-console --box-smp-cpus --kiwi-version
-    --kiwi-git --shared-path --machine --cpu
+    --kiwi-git --shared-path --box-setenv --machine --cpu
 "
 _kiwi_boxbuild_flag_options="
     --debug --list-boxes --box-debug --no-update-check --no-snapshot

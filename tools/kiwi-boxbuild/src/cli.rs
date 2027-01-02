@@ -187,6 +187,15 @@ pub struct BoxbuildOptions {
     #[clap(long, value_name = "HOST_PATH[:BOX_PATH]")]
     pub shared_path: Option<String>,
 
+    /// Export the environment variable with the given value
+    /// in the environment of kiwi called in the box, can be
+    /// specified multiple times, e.g --box-setenv
+    /// SOURCE_DATE_EPOCH=0 for a reproducible build. The
+    /// name consists of letters, digits and underscores, the
+    /// value of letters, digits and the characters _.,:/@+%=-
+    #[clap(long, value_name = "NAME=VALUE")]
+    pub box_setenv: Vec<String>,
+
     /// Skip check for available box update. The option has
     /// no effect if the selected box does not yet exist
     #[clap(long)]
@@ -346,6 +355,19 @@ mod tests {
                 cli.boxbuild.s390x, cli.boxbuild.ppc64le
             ], selected, "{option}");
         }
+    }
+
+    #[test]
+    fn test_parse_box_setenv() {
+        let cli = Cli::try_parse_from([
+            "kiwi-boxbuild", "--box", "leap"
+        ]).unwrap();
+        assert!(cli.boxbuild.box_setenv.is_empty());
+        let cli = Cli::try_parse_from([
+            "kiwi-boxbuild", "--box", "leap",
+            "--box-setenv", "SOURCE_DATE_EPOCH=0", "--box-setenv", "FOO=bar"
+        ]).unwrap();
+        assert_eq!(cli.boxbuild.box_setenv, ["SOURCE_DATE_EPOCH=0", "FOO=bar"]);
     }
 
     #[test]

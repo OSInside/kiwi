@@ -267,6 +267,64 @@ class TestBoxBuild:
     @patch('os.system')
     @patch('kiwi.boxbuild.box_build.BoxBuildDefaults.create_build_target_dir')
     @patch('kiwi.boxbuild.box_build.Path.which')
+    def test_run_with_setenv(
+        self,
+        mock_path_which,
+        mock_create_build_target_dir,
+        mock_os_system,
+        mock_os_environ,
+    ):
+        mock_path_which.return_value = 'qemu-system-x86_64'
+        self.build.run(
+            [
+                '--type',
+                'oem',
+                'system',
+                'build',
+                '--description',
+                'desc',
+                '--target-dir',
+                'target',
+            ],
+            custom_shared_path='/var/tmp/repos',
+            setenv=['SOURCE_DATE_EPOCH=0', 'FOO=bar'],
+        )
+        assert (
+            '-append "console=hvc0 kiwi=\\"--type oem system build\\"'
+            ' loglevel=4 systemd.show_status=no rd.systemd.show_status=no'
+            ' custom_mount=_/var/tmp/repos_'
+            ' SOURCE_DATE_EPOCH=_0_'
+            ' FOO=_bar_'
+            ' sharing_backend=_9p_" '
+        ) in mock_os_system.call_args.args[0]
+
+    @patch('os.system')
+    @patch('kiwi.boxbuild.box_build.BoxBuildDefaults.create_build_target_dir')
+    def test_run_with_invalid_setenv_raises(
+        self, mock_create_build_target_dir, mock_os_system
+    ):
+        with raises(KiwiBoxBuildError):
+            self.build.run(
+                [
+                    '--type',
+                    'oem',
+                    'system',
+                    'build',
+                    '--description',
+                    'desc',
+                    '--target-dir',
+                    'target',
+                ],
+                setenv=['FOO=$(reboot)'],
+            )
+        assert not self.build.box.fetch.called
+        assert not mock_create_build_target_dir.called
+        assert not mock_os_system.called
+
+    @patch('os.environ')
+    @patch('os.system')
+    @patch('kiwi.boxbuild.box_build.BoxBuildDefaults.create_build_target_dir')
+    @patch('kiwi.boxbuild.box_build.Path.which')
     def test_run_cross_arch_aarch64_on_x86_64(
         self,
         mock_path_which,

@@ -1322,6 +1322,19 @@ class Cli:
                 'be available inside of the box during build time.'
             ),
         ] = None,
+        box_setenv: Annotated[
+            Optional[List[str]],
+            typer.Option(
+                '--box-setenv',
+                help='<variable=value> Export the environment variable '
+                'with the given value in the environment of kiwi called '
+                'in the box. This option can be specified multiple times. '
+                'For example --box-setenv SOURCE_DATE_EPOCH=0 for '
+                'reproducible builds. The variable name can contain '
+                'letters, digits and underscores, the value letters, '
+                'digits and the characters _.,:/@+%=-',
+            ),
+        ] = [],
         no_update_check: Annotated[
             Optional[bool],
             typer.Option(
@@ -1478,6 +1491,7 @@ class Cli:
             '--kiwi-version': kiwi_version,
             '--kiwi-git': kiwi_git,
             '--shared-path': Cli._as_path_name(shared_path),
+            '--box-setenv': box_setenv,
             '--no-update-check': no_update_check,
             '--no-snapshot': no_snapshot,
             '--no-accel': no_accel,

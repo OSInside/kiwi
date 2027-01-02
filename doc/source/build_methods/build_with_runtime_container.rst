@@ -136,6 +136,15 @@ with `--no-accel`, which is very slow.
 Depending on the architecture, QEMU also requires `--machine`, for
 example `--machine virt` for `aarch64`.
 
+The environment of the build host is not passed to the build in the
+box. Environment variables for {kiwi} in the box are set with
+``--box-setenv``, for example for a reproducible build:
+
+.. code:: shell-session
+
+   $ kiwi-boxbuild --box leap --box-setenv SOURCE_DATE_EPOCH=0 kiwi \
+         --description <description> --target-dir <target>
+
 Sharing a host path with the box
 --------------------------------
 

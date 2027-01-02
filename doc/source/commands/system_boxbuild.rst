@@ -51,8 +51,10 @@ Usage
 `<build options>` are the options of `kiwi-ng system build`, with
 ``--description`` and ``--target-dir`` required. Of the global options,
 ``--debug``, ``--type``, ``--profile`` and ``--kiwi-file`` are passed on
-to the build in the box. ``--`` is accepted instead of `kiwi`, as in the
-former `kiwi-boxed-plugin`.
+to the build in the box. The global ``--setenv`` is not passed on, it
+sets the environment of {kiwi} on the host, use ``--box-setenv``
+instead. ``--`` is accepted instead of `kiwi`, as
+in the former `kiwi-boxed-plugin`.
 
 .. _db_kiwi_system_boxbuild_opts:
 
@@ -132,6 +134,17 @@ command does nothing.
        from the default branch.
    * - ``--shared-path <path>``
      - An additional host path to share with the box, at the same path.
+   * - ``--box-setenv <variable=value>``
+     - Export the environment variable with the given value in the
+       environment of {kiwi} in the box. Can be specified multiple
+       times, for example ``--box-setenv SOURCE_DATE_EPOCH=0`` for a
+       reproducible build, see :ref:`reproducible_builds`. The name
+       consists of letters, digits and underscores and does not start
+       with a digit. The value consists of letters, digits and the
+       characters `_.,:/@+%=-`, or is empty. The names of the box
+       variables used by the box itself, such as `kiwi_version` or
+       `sharing_backend`, are not allowed. See
+       :ref:`db_kiwi_system_boxbuild_box_environment`.
    * - ``--no-update-check``
      - Do not check for a new version of the box.
    * - ``--no-snapshot``
@@ -195,6 +208,59 @@ Virtual Machine
      - The ssh key to authorize. Default: `id_rsa`.
    * - ``--ssh-port <port>``
      - The host port for the ssh port of the box. Default: `10022`.
+
+.. _db_kiwi_system_boxbuild_box_environment:
+
+Box Environment and Files
+-------------------------
+
+The environment of {kiwi} in the box, and the files of the box, can be
+adapted for a build in the following ways:
+
+``--box-setenv <variable=value>``
+  The variable is passed to the box as box variable
+  `variable=_value_`, on the kernel command line of the virtual machine
+  or in :file:`/container.cmdline` of the container. The build runner
+  in the box exports all box variables in its environment when it
+  starts, the build runs with this environment. This works with any
+  box, the box does not need to be rebuilt. As the variable is a
+  kernel parameter in the virtual machine, do not use the name of a
+  kernel parameter, such as `root` or `console`.
+
+:file:`boxroot` overlay tree
+  If the image description contains the directory :file:`boxroot`, the
+  build runner copies the files in it into the root of the box before
+  the build, like the :file:`root` overlay tree of an image
+  description is copied into the image. For example
+  :file:`boxroot/etc/zypp/zypp.conf` replaces the configuration of
+  zypper in the box. The :file:`boxroot` directory is not used by the
+  image build itself. The changes to the box are discarded after the
+  build, unless ``--no-snapshot`` is set for a virtual machine box.
+
+:file:`/etc/boxprofile`
+  If the box contains the file :file:`/etc/boxprofile`, the build
+  runner sources it as bash script, after the :file:`boxroot` overlay
+  tree is copied and before {kiwi} is installed for ``--kiwi-version``
+  or ``--kiwi-git`` and the build is started. The file is provided by
+  the :file:`boxroot` overlay tree of the image description, as
+  :file:`boxroot/etc/boxprofile`, or is part of a box of your own, see
+  :ref:`db_kiwi_system_boxbuild_own_boxes`. Variables it sets are only
+  passed to {kiwi} if they are exported. As it is sourced after the box
+  variables are exported, it takes precedence over ``--box-setenv`` for
+  the same variable. `PATH` is set by the build runner before the build
+  and can't be changed this way. For example, to install the {kiwi}
+  version of ``--kiwi-version`` from a package index of your own:
+
+  .. code:: bash
+
+     $ mkdir -p my-image/boxroot/etc
+     $ cat > my-image/boxroot/etc/boxprofile <<'EOF'
+     export PIP_INDEX_URL=https://pypi.example.com/simple
+     EOF
+     $ kiwi-ng system boxbuild --box leap --kiwi-version 10.2.0 kiwi \
+         --description my-image --target-dir /tmp/my-image
+
+  The commands in the file run as root in the box, before each build.
 
 .. _db_kiwi_system_boxbuild_verification:
 
@@ -326,8 +392,12 @@ a box of your own needs as well:
   result into :file:`/bundle`, writes :file:`result.log` and
   :file:`result.code` there and powers off the virtual machine unless
   ``--box-debug`` is set. It also installs {kiwi} for ``--kiwi-version``
-  and ``--kiwi-git``. :file:`images.sh` is shared by all boxes and is
-  located in the :file:`boxes` directory.
+  and ``--kiwi-git``. Before the build it exports the box variables of
+  the command line, such as those of ``--box-setenv``, copies the
+  :file:`boxroot` overlay tree of the image description into the box
+  and sources :file:`/etc/boxprofile`, see
+  :ref:`db_kiwi_system_boxbuild_box_environment`. :file:`images.sh` is
+  shared by all boxes and is located in the :file:`boxes` directory.
 
 :file:`root/usr/lib/systemd/system/kiwi.service`
   The systemd unit which runs the build runner once the network is
@@ -595,5 +665,14 @@ Example
 
    $ git clone https://github.com/OSInside/kiwi-descriptions
    $ kiwi-ng --profile Virtual system boxbuild --box leap kiwi \
+       --description kiwi-descriptions/suse/x86_64/suse-leap-16.0 \
+       --target-dir /tmp/myimage
+
+A reproducible build, see :ref:`reproducible_builds`:
+
+.. code:: bash
+
+   $ kiwi-ng --profile Virtual system boxbuild --box leap \
+       --box-setenv SOURCE_DATE_EPOCH=0 kiwi \
        --description kiwi-descriptions/suse/x86_64/suse-leap-16.0 \
        --target-dir /tmp/myimage
