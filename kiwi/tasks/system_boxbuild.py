@@ -77,6 +77,7 @@ class SystemBoxbuildTask(CliTask):
             kiwi_version = self.command_args.get('--kiwi-version')
             kiwi_git = self.command_args.get('--kiwi-git')
             shared_path = self.command_args.get('--shared-path')
+            box_setenv = self.command_args.get('--box-setenv') or []
 
             if self.command_args.get('--container'):
                 if self._get_box_arch():
@@ -100,6 +101,7 @@ class SystemBoxbuildTask(CliTask):
                         kiwi_version,
                         shared_path,
                         kiwi_git,
+                        box_setenv,
                     )
             else:
                 request_update_check = not self.command_args.get(
@@ -133,6 +135,7 @@ class SystemBoxbuildTask(CliTask):
                         kiwi_version,
                         shared_path,
                         kiwi_git,
+                        box_setenv,
                     )
 
     def _import_box(self, config_file: str) -> None:

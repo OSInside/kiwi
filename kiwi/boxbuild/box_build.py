@@ -99,6 +99,7 @@ class BoxBuild:
         kiwi_version: Optional[str] = None,
         custom_shared_path: Optional[str] = None,
         kiwi_git: Optional[str] = None,
+        setenv: Optional[List[str]] = None,
     ) -> None:
         """
         Start the build process in a box VM using KVM
@@ -122,7 +123,11 @@ class BoxBuild:
         :param str kiwi_git:
             git link to install kiwi from source, Example:
             https://github.com/OSInside/kiwi/tree/BRANCH_NAME
+        :param list setenv:
+            NAME=VALUE environment variables to export in the
+            environment of kiwi called in the box
         """
+        setenv_box_args = BoxBuildDefaults.get_setenv_box_args(setenv)
         self.kiwi_build_command = kiwi_build_command
         desc = self._pop_arg_param('--description')
         target_dir = self._pop_arg_param('--target-dir')
@@ -157,6 +162,7 @@ class BoxBuild:
             vm_append += BoxBuildDefaults.get_kiwi_git_box_args(kiwi_git)
         if custom_shared_path:
             vm_append.append('custom_mount=_{0}_'.format(custom_shared_path))
+        vm_append += setenv_box_args
         if self.sharing_backend == 'sshfs':
             ssh_key_file = os.sep.join(
                 [os.environ.get('HOME') or '~', '.ssh', f'{self.ssh_key}.pub']

@@ -340,6 +340,8 @@ class TestCli:
             'sys.argv',
             [
                 sys.argv[0],
+                '--setenv',
+                'HOST=1',
                 'system',
                 'boxbuild',
                 '--box',
@@ -348,6 +350,10 @@ class TestCli:
                 'my_boxes.yml',
                 '--shared-path',
                 '/var/tmp/shared',
+                '--box-setenv',
+                'SOURCE_DATE_EPOCH=0',
+                '--box-setenv',
+                'FOO=bar',
                 '--no-accel',
                 '--9p-sharing',
                 '--aarch64',
@@ -363,9 +369,15 @@ class TestCli:
             assert cli.get_servicename() == 'system'
             assert cli.get_command() == 'boxbuild'
             command_args = cli.get_command_args()
+            # the global --setenv is kept apart from --box-setenv
+            assert cli.get_global_args()['--setenv'] == ['HOST=1']
             assert command_args['--box'] == 'universal'
             assert command_args['--box-config'] == 'my_boxes.yml'
             assert command_args['--shared-path'] == '/var/tmp/shared'
+            assert command_args['--box-setenv'] == [
+                'SOURCE_DATE_EPOCH=0',
+                'FOO=bar',
+            ]
             assert command_args['--no-accel'] is True
             assert command_args['--9p-sharing'] is True
             assert command_args['--aarch64'] is True

@@ -54,6 +54,7 @@ class BoxContainerBuild:
         kiwi_version: Optional[str] = None,
         custom_shared_path: Optional[str] = None,
         kiwi_git: Optional[str] = None,
+        setenv: Optional[List[str]] = None,
     ) -> None:
         """
         Start the build process in a container
@@ -75,7 +76,11 @@ class BoxContainerBuild:
         :param str kiwi_git:
             git link to install kiwi from source, Example:
             https://github.com/OSInside/kiwi/tree/BRANCH_NAME
+        :param list setenv:
+            NAME=VALUE environment variables to export in the
+            environment of kiwi called in the container
         """
+        setenv_box_args = BoxBuildDefaults.get_setenv_box_args(setenv)
         self.kiwi_build_command = kiwi_build_command
         desc = os.path.abspath(self._pop_arg_param('--description'))
         target_dir = os.path.abspath(self._pop_arg_param('--target-dir'))
@@ -103,6 +108,7 @@ class BoxContainerBuild:
             container_cmdline.append(
                 'custom_mount=_{0}_'.format(custom_shared_path)
             )
+        container_cmdline += setenv_box_args
 
         if not os.path.exists(desc):
             raise KiwiBoxBuildError(f'Image description {desc} does not exist')

@@ -363,6 +363,7 @@ class TestSystemBoxbuildTask:
             None,
             None,
             None,
+            [],
         )
 
     @patch('kiwi.tasks.system_boxbuild.BoxBuild')
@@ -406,6 +407,7 @@ class TestSystemBoxbuildTask:
             None,
             None,
             None,
+            [],
         )
 
     @patch('platform.machine')
@@ -467,6 +469,7 @@ class TestSystemBoxbuildTask:
             None,
             None,
             None,
+            [],
         )
 
     @patch('kiwi.tasks.system_boxbuild.BoxBuild')
@@ -485,6 +488,39 @@ class TestSystemBoxbuildTask:
             box_build.run.call_args.args[6]
             == 'https://github.com/OSInside/kiwi/tree/some_branch'
         )
+
+    @patch('kiwi.tasks.system_boxbuild.BoxBuild')
+    def test_process_system_boxbuild_setenv(self, mock_BoxBuild):
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--box'] = 'universal'
+        self.task.command_args['--box-setenv'] = [
+            'SOURCE_DATE_EPOCH=0',
+            'FOO=bar',
+        ]
+        box_build = Mock()
+        mock_BoxBuild.return_value = box_build
+        self.task.process()
+        assert box_build.run.call_args.args[7] == [
+            'SOURCE_DATE_EPOCH=0',
+            'FOO=bar',
+        ]
+
+    @patch('kiwi.tasks.system_boxbuild.BoxContainerBuild')
+    def test_process_system_boxbuild_container_setenv(
+        self, mock_BoxContainerBuild
+    ):
+        self._init_command_args()
+        self.task.command_args['boxbuild'] = True
+        self.task.command_args['--box'] = 'universal'
+        self.task.command_args['--container'] = True
+        self.task.command_args['--box-setenv'] = ['SOURCE_DATE_EPOCH=0']
+        box_containerbuild = Mock()
+        mock_BoxContainerBuild.return_value = box_containerbuild
+        self.task.process()
+        assert box_containerbuild.run.call_args.args[5] == [
+            'SOURCE_DATE_EPOCH=0'
+        ]
 
     @patch('kiwi.tasks.system_boxbuild.BoxBuild')
     def test_process_system_boxbuild_for_x86_64(self, mock_BoxBuild):

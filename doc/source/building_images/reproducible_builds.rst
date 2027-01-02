@@ -38,6 +38,16 @@ that `sudo` removes environment variables by default:
    $ sudo --preserve-env=SOURCE_DATE_EPOCH kiwi-ng system create \
          --root <target>/build/image-root --target-dir <target2>
 
+The environment of the host is not passed to a build in a box with
+:command:`kiwi-ng system boxbuild`. Pass the variable to {kiwi} in the
+box with ``--box-setenv``, see :ref:`db_kiwi_system_boxbuild_box_environment`:
+
+.. code:: shell-session
+
+   $ kiwi-ng system boxbuild --box <box> \
+         --box-setenv SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) kiwi \
+         --description <description> --target-dir <target>
+
 To find the remaining differences between two images, use a tool like
 `diffoscope <https://diffoscope.org/>`_.
 

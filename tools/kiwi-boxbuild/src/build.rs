@@ -479,6 +479,9 @@ pub(crate) fn boxbuild_args(
     value("--kiwi-version", boxbuild.kiwi_version.clone());
     value("--kiwi-git", boxbuild.kiwi_git.clone());
     value("--shared-path", shared_path.map(|p| p.display().to_string()));
+    for variable in &boxbuild.box_setenv {
+        value("--box-setenv", Some(variable.clone()));
+    }
     value("--machine", boxbuild.machine.clone());
     value("--cpu", boxbuild.cpu.clone());
     for (option, set) in [
@@ -970,6 +973,18 @@ mod tests {
         assert_eq!(boxbuild_args(&boxbuild, None), [
             "--box", "leap",
             "--kiwi-git", "https://github.com/OSInside/kiwi/tree/main"
+        ]);
+        // environment variables are passed along in the given order
+        let (_, boxbuild, _) = parse(&[
+            "--box", "leap", "--shared-path", "/var/tmp",
+            "--box-setenv", "SOURCE_DATE_EPOCH=0", "--box-setenv", "FOO=bar",
+            "--machine", "virt"
+        ]);
+        assert_eq!(boxbuild_args(&boxbuild, Some(Path::new("/var/tmp"))), [
+            "--box", "leap", "--shared-path", "/var/tmp",
+            "--box-setenv", "SOURCE_DATE_EPOCH=0",
+            "--box-setenv", "FOO=bar",
+            "--machine", "virt"
         ]);
         // the selected box architecture is passed along
         for option in ["--x86_64", "--aarch64", "--s390x", "--ppc64le"] {

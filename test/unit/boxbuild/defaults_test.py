@@ -132,3 +132,38 @@ class TestBoxBuildDefaults:
         ]:
             with raises(KiwiBoxBuildError):
                 BoxBuildDefaults.get_kiwi_git_box_args(kiwi_git)
+
+    def test_get_setenv_box_args(self):
+        assert BoxBuildDefaults.get_setenv_box_args(None) == []
+        assert BoxBuildDefaults.get_setenv_box_args([]) == []
+        assert BoxBuildDefaults.get_setenv_box_args(
+            [
+                'SOURCE_DATE_EPOCH=0',
+                'EMPTY=',
+                '_foo2=a=b,c:d/e@f+g%h-i.j_k',
+            ]
+        ) == [
+            'SOURCE_DATE_EPOCH=_0_',
+            'EMPTY=__',
+            '_foo2=_a=b,c:d/e@f+g%h-i.j_k_',
+        ]
+
+    def test_get_setenv_box_args_invalid(self):
+        for setenv in [
+            '',
+            'FOO',
+            '=bar',
+            '2FOO=bar',
+            'FOO-BAR=baz',
+            'FOO=a b',
+            'FOO=a;reboot',
+            'FOO=$(reboot)',
+            'FOO=`reboot`',
+            'FOO=a"b',
+            "FOO=a'b",
+            'FOO=~',
+            'kiwi_version=1.0',
+            'sharing_backend=sshfs',
+        ]:
+            with raises(KiwiBoxBuildError):
+                BoxBuildDefaults.get_setenv_box_args([setenv])

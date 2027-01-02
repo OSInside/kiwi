@@ -35,6 +35,20 @@ from kiwi.exceptions import (
 VIRTIOFSD_PROCESS_LIST: List[Popen[bytes]] = []
 HOST_SSH_PORT_FORWARDED_TO_BOX = 10000
 
+# Box variables used by the build runner in the box, see boxes/images.sh
+BOX_VARIABLES = [
+    'custom_mount',
+    'host_custompath',
+    'host_kiwibundle',
+    'host_kiwidescription',
+    'kiwi_git_branch',
+    'kiwi_git_repo',
+    'kiwi_version',
+    'sharing_backend',
+    'ssh_key',
+    'ssh_key_type',
+]
+
 
 class BoxBuildDefaults:
     """
@@ -286,4 +300,47 @@ class BoxBuildDefaults:
         box_args = [f'kiwi_git_repo=_{repo}_']
         if branch:
             box_args.append(f'kiwi_git_branch=_{branch}_')
+        return box_args
+
+    @staticmethod
+    def get_setenv_box_args(setenv: Optional[List[str]]) -> List[str]:
+        """
+        Translate environment variable settings into the box
+        variables which are exported in the environment of
+        kiwi called in the box.
+
+        :param list setenv: list of NAME=VALUE settings
+
+        :return: box variables, Example:
+
+            .. code:: python
+
+                ['SOURCE_DATE_EPOCH=_0_']
+
+        :rtype: list
+        """
+        box_args = []
+        for variable in setenv or []:
+            name, separator, value = variable.partition('=')
+            # The information is passed along as box variable on the
+            # kernel/container command line and is evaluated by a shell
+            # in the box. Thus only allow characters that are safe in
+            # this context
+            if (
+                not separator
+                or not re.match(r'^[A-Za-z_][A-Za-z0-9_]*$', name)
+                or not re.match(r'^[A-Za-z0-9_.,:/@+%=-]*$', value)
+            ):
+                raise KiwiBoxBuildError(
+                    f'Invalid environment variable setting: {variable!r}, '
+                    'expected NAME=VALUE with NAME made of letters, digits '
+                    'and underscores and VALUE made of letters, digits '
+                    'and the characters _.,:/@+%=-'
+                )
+            if name in BOX_VARIABLES:
+                raise KiwiBoxBuildError(
+                    f'Environment variable {name!r} is reserved for '
+                    'the box internal use'
+                )
+            box_args.append(f'{name}=_{value}_')
         return box_args
