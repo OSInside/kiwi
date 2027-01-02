@@ -97,6 +97,8 @@ class CliTask:
             'check_efi_fat_image_has_correct_size': [],
             'check_bootloader_env_compatible_with_loader': [],
             'check_kernel_flavor_supported': [],
+            'check_package_requests_supported_by_supermin': [],
+            'check_supermin_used_on_rpm_based_host': [],
         }
         self.checks_after_command_args: Dict[str, List[str]] = {
             'check_repositories_configured': [],

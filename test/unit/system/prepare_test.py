@@ -373,6 +373,80 @@ class TestSystemPrepare:
             call('root_dir/etc'),
         ]
 
+    @patch('kiwi.system.prepare.RootInit')
+    @patch('kiwi.system.prepare.RootBind')
+    @patch('kiwi.xml_state.XMLState.get_package_manager')
+    @patch('kiwi.system.prepare.CommandProcess.poll_show_progress')
+    @patch('kiwi.system.prepare.ArchiveTar')
+    def test_install_bootstrap_and_system_supermin(
+        self,
+        mock_tar,
+        mock_poll,
+        mock_get_package_manager,
+        mock_root_bind,
+        mock_root_init,
+    ):
+        mock_get_package_manager.return_value = 'supermin'
+        root_bind = MagicMock()
+        root_bind.root_dir = 'root_dir'
+        mock_root_bind.return_value = root_bind
+        system = SystemPrepare(
+            xml_state=self.state, root_dir='root_dir', allow_existing=True
+        )
+        # no root bind setup before supermin created the root tree
+        root_bind.setup_intermediate_config.assert_not_called()
+        root_bind.mount_kernel_file_systems.assert_not_called()
+        root_bind.mount_shared_directory.assert_not_called()
+
+        manager = MagicMock()
+        manager.package_requests = []
+        manager.collection_requests = []
+        manager.product_requests = []
+        manager.exclude_requests = []
+
+        def check_root_bind_not_setup(root_bind, bootstrap_package):
+            root_bind.mount_kernel_file_systems.assert_not_called()
+            return MagicMock()
+
+        manager.process_install_requests_bootstrap.side_effect = (
+            check_root_bind_not_setup
+        )
+        system.install_bootstrap(manager)
+        # bootstrap and system packages are requested in one step
+        manager.request_package.assert_any_call('filesystem')
+        manager.request_package.assert_any_call('plymouth-branding-openSUSE')
+        manager.request_collection.assert_called_once_with(
+            'bootstrap-collection'
+        )
+        manager.request_product.assert_called_once_with('kiwi')
+        manager.process_install_requests_bootstrap.assert_called_once_with(
+            root_bind, None
+        )
+        # root bind setup after supermin created the root tree
+        root_bind.setup_intermediate_config.assert_called_once_with()
+        root_bind.mount_kernel_file_systems.assert_called_once_with(None)
+        root_bind.mount_shared_directory.assert_called_once_with()
+
+        manager.reset_mock()
+        manager.package_requests = []
+        manager.request_package.side_effect = manager.package_requests.append
+        system.install_system(manager)
+        # scriptlets are called for the packages in description order,
+        # bootstrap packages first, each package requested once
+        assert manager.package_requests == [
+            'filesystem',
+            'plymouth-branding-openSUSE',
+            'grub2-branding-openSUSE',
+            'ifplugd',
+            'iputils',
+            'vim',
+            'openssh',
+            'gfxboot-branding-openSUSE',
+            'kernel-default',
+        ]
+        manager.request_collection.assert_not_called()
+        manager.process_install_requests.assert_called_once_with()
+
     @patch('kiwi.xml_state.XMLState.get_bootstrap_packages_sections')
     def test_install_bootstrap_skipped(self, mock_bootstrap_section):
         mock_bootstrap_section.return_value = []

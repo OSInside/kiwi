@@ -2191,7 +2191,7 @@ class Defaults:
 
         :rtype: str
         """
-        rpm_based = ['zypper', 'dnf4', 'dnf5', 'microdnf']
+        rpm_based = ['zypper', 'dnf4', 'dnf5', 'microdnf', 'supermin']
         deb_based = ['apt']
         if package_manager in rpm_based:
             return 'rpm'
