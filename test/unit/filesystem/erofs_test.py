@@ -71,3 +71,17 @@ class TestFileSystemEroFs:
                 'root_dir',
             ]
         )
+        mock_command.reset_mock()
+        with patch.dict('os.environ', {'SOURCE_DATE_EPOCH': '0'}):
+            self.erofs.create_on_file('myimage')
+        mock_command.assert_called_once_with(
+            [
+                'mkfs.erofs',
+                '-z',
+                'zstd,level=21',
+                '-U',
+                'e3e70682-c209-4cac-629f-6fbed82c07cd',
+                'myimage',
+                'root_dir',
+            ]
+        )
