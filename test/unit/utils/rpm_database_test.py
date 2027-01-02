@@ -134,6 +134,14 @@ class TestRpmDataBase:
             '_install_langs', 'en_US:de_DE'
         )
 
+    def test_set_signature_verify_level(self):
+        self.rpmdb.set_signature_verify_level(True)
+        self.rpmdb.set_signature_verify_level(False)
+        assert self.rpmdb.rpmdb_image.set_config_value.call_args_list == [
+            call('_pkgverify_level', 'all'),
+            call('_pkgverify_level', 'digest'),
+        ]
+
     def test_write_config(self):
         self.rpmdb.write_config()
         self.rpmdb.rpmdb_image.write_config.assert_called_once_with()

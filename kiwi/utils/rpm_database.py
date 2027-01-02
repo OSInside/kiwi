@@ -77,6 +77,25 @@ class RpmDataBase:
         if match:
             self.rpmdb_image.set_config_value(match.group(1), match.group(2))
 
+    def set_signature_verify_level(self, check_signatures: bool) -> None:
+        """
+        Setup the rpm package verification level in the image
+        rpm configuration according to the signature check setting.
+
+        The %_pkgverify_level macro is set to 'all' if signature
+        checking is requested, which enforces digest and signature
+        verification, and to 'digest' otherwise, which only verifies
+        package digests. Setting this explicitly makes the behavior
+        consistent across rpm versions, e.g rpm >= 6.0 changed the
+        default from 'digest' to 'all'. On rpm versions which do
+        not know about this macro the setting has no effect.
+
+        :param bool check_signatures: signature check requested
+        """
+        self.rpmdb_image.set_config_value(
+            '_pkgverify_level', 'all' if check_signatures else 'digest'
+        )
+
     def write_config(self) -> None:
         self.rpmdb_image.write_config()
 

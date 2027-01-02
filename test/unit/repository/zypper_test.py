@@ -403,6 +403,7 @@ class TestRepositoryZypper:
         rpmdb.set_macro_from_string.assert_called_once_with(
             '_install_langs%en_US:de_DE'
         )
+        rpmdb.set_signature_verify_level.assert_called_once_with(False)
         rpmdb.write_config.assert_called_once_with()
         rpmdb.set_database_to_host_path.assert_called_once_with()
         rpmdb.init_database.assert_called_once_with()
@@ -425,6 +426,19 @@ class TestRepositoryZypper:
     @patch('kiwi.repository.zypper.RpmDataBase')
     @patch('kiwi.command.Command.run')
     @patch('kiwi.repository.zypper.Path.create')
+    def test_setup_package_database_configuration_check_signatures(
+        self, mock_Path_create, mock_Command_run, mock_RpmDataBase
+    ):
+        rpmdb = Mock()
+        rpmdb.rpmdb_host.expand_query.return_value = '/usr/lib/sysimage/rpm'
+        mock_RpmDataBase.return_value = rpmdb
+        self.repo.gpgcheck = True
+        self.repo.setup_package_database_configuration()
+        rpmdb.set_signature_verify_level.assert_called_once_with(True)
+
+    @patch('kiwi.repository.zypper.RpmDataBase')
+    @patch('kiwi.command.Command.run')
+    @patch('kiwi.repository.zypper.Path.create')
     def test_setup_package_database_configuration_bootstrapped_system(
         self, mock_Path_create, mock_Command_run, mock_RpmDataBase
     ):
@@ -440,6 +454,7 @@ class TestRepositoryZypper:
         rpmdb.set_macro_from_string.assert_called_once_with(
             '_install_langs%en_US:de_DE'
         )
+        rpmdb.set_signature_verify_level.assert_called_once_with(False)
         rpmdb.write_config.assert_called_once_with()
         rpmdb.link_database_to_host_path.assert_called_once_with()
         rpmdb.init_database.assert_called_once_with()
