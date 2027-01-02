@@ -188,29 +188,46 @@ use the virtual machine mode.
    when building in a VM. Please read the following information
    to get clarity on the existing constraints.
 
-``loop devices``
-  As kiwi requires loop devices and calls other operations
-  that require root privileges, `podman` is started through `sudo`.
-  As podman runs daemonless, the calling user must have the
-  privileges to perform the needed kiwi actions. Non-
-  privileged builds are therefore not possible in container
-  mode with kiwi.
+``root privileges``
+  As kiwi calls operations that require root privileges, for
+  example to mount the kernel filesystems into the image root
+  tree, `podman` is started through `sudo`. As podman runs
+  daemonless, the calling user must have the privileges to
+  perform the needed kiwi actions. Non-privileged builds are
+  therefore not possible in container mode with kiwi.
+
+``host isolation``
+  The box container runs systemd as its entry point. To prevent
+  this systemd instance from acting on the subsystems of the
+  host, for example by udev processing the host devices, the box
+  container is not started as privileged container and does not
+  share the host device nodes from `/dev`. The container gets
+  its own `/dev` with only the basic device nodes, a read-only
+  `/sys`, and access to host devices is denied.
 
 ``linux capabilities``
-  Several Linux capabilities, as they can be found in
+  In addition to the default capabilities of `podman`, the
+  following Linux capabilities, as they can be found in
   https://man7.org/linux/man-pages/man7/capabilities.7.html, are
   set when `boxbuild` starts the container:
 
   * AUDIT_WRITE
-  * AUDIT_CONTROL
   * CAP_MKNOD
   * CAP_SYS_ADMIN
 
-``host device nodes``
-  The host device nodes from `/dev` are shared with the container
-  instance. This is required to work with loop devices
-  inside the container. Device isolation is therefore
-  not possible in container mode with kiwi. The loop device
-  handling for container-based builds restricts the number of
-  simultaneous kiwi build processes on this host to the number
-  of available loop device nodes exposed from the host kernel.
+  The SELinux and AppArmor confinement of the container is
+  disabled, as it would deny the mount operations of kiwi.
+  The container shares the network of the host.
+
+``loop devices``
+  As the host device nodes are not shared, there are no loop
+  devices and no device mapper devices in the box container.
+  Builds that create partition tables or filesystems on a loop
+  device cannot run in container mode, for example `oem` disk
+  images with the default disk builder, as well as LVM, RAID or
+  LUKS setups. Image types that are created from the root tree
+  without loop devices, for example `tbz`, `docker`, `oci` or
+  `wsl`, can be built. Disk images without loop devices can be
+  built with `disk_builder="systemd-repart"`, see
+  :ref:`disk_builder_repart`. For all other builds use the
+  virtual machine mode, which does not have these limitations.

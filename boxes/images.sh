@@ -43,7 +43,6 @@ function run_build {
             setenforce 0
         fi
     fi
-    echo 1 > "${exit_code_file}"
     options=$(cut -f2 -d\" "${cmdline_file}")
     if is_container; then
         # directly create all target image files in the shared
@@ -56,6 +55,11 @@ function run_build {
         rm -rf /result
         options="${options} --description /description --target-dir /result"
     fi
+    # Mark the build as failed until kiwi reports otherwise. This
+    # must happen after the cleanup of /bundle in a container, which
+    # would delete the exit code file and report a failed build as
+    # successful
+    echo 1 > "${exit_code_file}"
     export PATH=/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin
     # shellcheck disable=SC2086
     if kiwi-ng --logfile "${logfile}" ${options}; then
@@ -325,18 +329,17 @@ function print_kiwi_git_summary {
 
 function finish {
     if ! grep -q kiwi-no-halt "$(get_cmdline_file)"; then
-        if ! is_container; then
-            # systemctl poweroff asks logind first to set the wall
-            # message and to power off, before it falls back to the
-            # service manager. logind is masked in the boxes, which
-            # causes error messages on the console. Thus start the
-            # poweroff target directly, which is what the fallback
-            # does, see man systemctl
-            systemctl start poweroff.target \
-                --job-mode=replace-irreversibly --no-block
-        else
-            reboot -f
-        fi
+        # systemctl poweroff asks logind first to set the wall
+        # message and to power off, before it falls back to the
+        # service manager. logind is masked in the boxes, which
+        # causes error messages on the console. Thus start the
+        # poweroff target directly, which is what the fallback
+        # does, see man systemctl. In a container systemd exits
+        # at the end of the shutdown, which stops the container.
+        # A forced reboot is not possible there, as the box
+        # container is not privileged and has no CAP_SYS_BOOT
+        systemctl start poweroff.target \
+            --job-mode=replace-irreversibly --no-block
     fi
 }
 
@@ -361,9 +364,11 @@ import_box_variables
 
 import_ssh_pub_key
 
-wait_network
-
 if ! is_container; then
+    # The box container shares the network of the host, which
+    # has no lan0 interface. Its shared paths are volumes
+    wait_network
+
     if ! mount_shared_path "/description" "kiwidescription"; then
         exit 1
     fi

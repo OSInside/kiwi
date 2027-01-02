@@ -1,9 +1,11 @@
 import os
+import logging
 from unittest.mock import patch, call
 from pytest import raises
 
 from kiwi.boxbuild.defaults import BoxBuildDefaults
 from kiwi.defaults import Defaults
+from kiwi.utils.temporary import Temporary
 
 from kiwi.exceptions import (
     KiwiBoxTargetPathError,
@@ -66,10 +68,36 @@ class TestBoxBuildDefaults:
         assert mock_Path.call_args_list == [
             call('some'),
             call('some/result.log'),
+            call('some/result.code'),
         ]
+        mock_Path.return_value.unlink.assert_called_once_with(missing_ok=True)
         mock_Path.side_effect = Exception('some error')
         with raises(KiwiBoxTargetPathError):
             BoxBuildDefaults.create_build_target_dir('some')
+
+    def test_create_build_target_dir_removes_exit_code(self):
+        target = Temporary().new_dir()
+        exit_code_file = os.path.join(target.name, 'result.code')
+        with open(exit_code_file, 'w') as exit_code:
+            exit_code.write('0')
+        BoxBuildDefaults.create_build_target_dir(target.name)
+        assert not os.path.exists(exit_code_file)
+        assert os.path.exists(os.path.join(target.name, 'result.log'))
+
+    def test_get_build_exit_code(self):
+        assert (
+            BoxBuildDefaults.get_build_exit_code('../data/boxbuild/target') == 1
+        )
+        target = Temporary().new_dir()
+        with open(os.path.join(target.name, 'result.code'), 'w') as code:
+            code.write('0' + os.linesep)
+        assert BoxBuildDefaults.get_build_exit_code(target.name) == 0
+
+    def test_get_build_exit_code_missing(self, caplog):
+        target = Temporary().new_dir()
+        with caplog.at_level(logging.WARNING):
+            assert BoxBuildDefaults.get_build_exit_code(target.name) == 1
+        assert 'No exit code from the box' in caplog.text
 
     def test_is_box_kernel_tarball(self):
         for name in [
