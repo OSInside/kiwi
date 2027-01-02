@@ -114,23 +114,39 @@ class BoxContainerBuild:
 
         if not os.path.isdir(self.kiwi_cache):
             Command.run(['sudo', 'mkdir', '-p', self.kiwi_cache])
+        # The box container runs systemd as its entry point. To keep
+        # the host isolated from that systemd instance, the container
+        # is not privileged and does not share the host /dev. podman
+        # therefore provides a private /dev, a read-only /sys and the
+        # default device cgroup, such that e.g. udev in the container
+        # can not act on host devices. Only the capabilities needed
+        # to prepare an image root tree are added: CAP_SYS_ADMIN for
+        # the bind mounts of the kernel filesystems into the image
+        # root, CAP_MKNOD to create device nodes in the image root
+        # and AUDIT_WRITE for tools writing audit records. The LSM
+        # confinement is disabled as it would deny the mount calls.
+        # As a consequence, loop devices are not available and
+        # image types that need them can not be built in a container.
         container_run = [
             'sudo',
             'podman',
             'run',
             '--rm',
             '-ti',
-            '--privileged',
+            '--systemd',
+            'always',
             '--net',
             'host',
             '--cap-add',
             'AUDIT_WRITE',
             '--cap-add',
-            'AUDIT_CONTROL',
-            '--cap-add',
             'CAP_MKNOD',
             '--cap-add',
             'CAP_SYS_ADMIN',
+            '--security-opt',
+            'label=disable',
+            '--security-opt',
+            'apparmor=unconfined',
             '--volume',
             '/var/cache/kiwi:/var/cache/kiwi',
             '--volume',
@@ -139,8 +155,6 @@ class BoxContainerBuild:
             f'{target_dir}:/bundle',
             '--volume',
             f'{desc}:/description',
-            '--volume',
-            '/dev:/dev',
         ]
         if custom_shared_path:
             container_run.append('--volume')
@@ -150,16 +164,10 @@ class BoxContainerBuild:
         log.debug('Calling podman: {0}'.format(container_run))
         os.system(' '.join(container_run))
 
-        exit_code_file = os.sep.join(
-            [target_dir, BoxBuildDefaults.result_exitcode_name]
-        )
         build_log_file = os.sep.join(
             [target_dir, BoxBuildDefaults.result_log_name]
         )
-        self.kiwi_exit = 0
-        if os.path.exists(exit_code_file):
-            with open(exit_code_file) as exit_code:
-                self.kiwi_exit = int(exit_code.readline())
+        self.kiwi_exit = BoxBuildDefaults.get_build_exit_code(target_dir)
 
         if self.kiwi_exit != 0:
             raise KiwiBoxBuildError(

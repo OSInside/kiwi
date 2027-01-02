@@ -53,6 +53,15 @@ class TestBoxBuild:
     def inject_fixtures(self, caplog):
         self._caplog = caplog
 
+    @fixture(autouse=True)
+    def mock_get_build_exit_code(self):
+        with patch(
+            'kiwi.boxbuild.box_build.BoxBuildDefaults.get_build_exit_code'
+        ) as mock_get_build_exit_code:
+            mock_get_build_exit_code.return_value = 0
+            self.get_build_exit_code = mock_get_build_exit_code
+            yield
+
     @patch('os.environ')
     @patch('os.system')
     @patch('kiwi.boxbuild.box_build.BoxBuildDefaults.create_build_target_dir')
@@ -100,6 +109,7 @@ class TestBoxBuild:
         mock_os_environ,
     ):
         mock_path_which.return_value = 'qemu-system-x86_64'
+        self.get_build_exit_code.return_value = 1
         with raises(KiwiBoxBuildError):
             self.build.run(
                 [
@@ -110,9 +120,11 @@ class TestBoxBuild:
                     '--description',
                     'desc',
                     '--target-dir',
-                    '../data/boxbuild/target',
+                    'target',
                 ]
             )
+        self.get_build_exit_code.assert_called_once_with('target')
+        assert self.build.kiwi_exit == 1
 
     @patch('os.environ')
     @patch('os.system')

@@ -17,6 +17,7 @@
 #
 import os
 import re
+import logging
 import pathlib
 import subprocess
 from subprocess import Popen
@@ -34,6 +35,9 @@ from kiwi.exceptions import (
 
 VIRTIOFSD_PROCESS_LIST: List[Popen[bytes]] = []
 HOST_SSH_PORT_FORWARDED_TO_BOX = 10000
+
+
+log = logging.getLogger('kiwi')
 
 
 class BoxBuildDefaults:
@@ -237,10 +241,40 @@ class BoxBuildDefaults:
                 target_dir, BoxBuildDefaults.result_log_name
             )
             pathlib.Path(build_log_file).touch()
+            # Remove the exit code of a former build in the same
+            # target directory, which would otherwise be taken as
+            # the result of this build if the box does not write one
+            exit_code_file = os.path.join(
+                target_dir, BoxBuildDefaults.result_exitcode_name
+            )
+            pathlib.Path(exit_code_file).unlink(missing_ok=True)
         except Exception as issue:
             raise KiwiBoxTargetPathError(
                 f'Failed to create/setup target path {target_dir}: {issue}'
             )
+
+    @staticmethod
+    def get_build_exit_code(target_dir: str) -> int:
+        """
+        Read the exit code of the build in the box from the target
+        directory. The build runner in the box always writes the
+        exit code file. If it is missing, the runner did not run or
+        did not finish, and the build has failed
+
+        :param str target_dir: target directory of the box build
+
+        :return: exit code of the build, 1 if there is none
+
+        :rtype: int
+        """
+        exit_code_file = os.path.join(
+            target_dir, BoxBuildDefaults.result_exitcode_name
+        )
+        if not os.path.exists(exit_code_file):
+            log.warning(f'No exit code from the box at: {exit_code_file!r}')
+            return 1
+        with open(exit_code_file) as exit_code:
+            return int(exit_code.readline())
 
     @staticmethod
     def get_kiwi_git_box_args(kiwi_git: str) -> List[str]:
