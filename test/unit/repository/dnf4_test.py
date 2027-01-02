@@ -240,6 +240,7 @@ class TestRepositoryDnf4:
         rpmdb.set_macro_from_string.assert_called_once_with(
             '_install_langs%en_US:de_DE'
         )
+        rpmdb.set_signature_verify_level.assert_called_once_with(False)
         rpmdb.write_config.assert_called_once_with()
         rpmdb.set_database_to_host_path.assert_called_once_with()
         mock_Path_create.assert_called_once_with('../data/var/lib')
@@ -253,6 +254,19 @@ class TestRepositoryDnf4:
             ],
             raise_on_error=False,
         )
+
+    @patch('kiwi.repository.dnf4.RpmDataBase')
+    @patch('kiwi.command.Command.run')
+    @patch('kiwi.repository.dnf4.Path.create')
+    def test_setup_package_database_configuration_check_signatures(
+        self, mock_Path_create, mock_Command_run, mock_RpmDataBase
+    ):
+        rpmdb = mock.Mock()
+        rpmdb.rpmdb_host.expand_query.return_value = '/usr/lib/sysimage/rpm'
+        mock_RpmDataBase.return_value = rpmdb
+        self.repo.gpg_check = '1'
+        self.repo.setup_package_database_configuration()
+        rpmdb.set_signature_verify_level.assert_called_once_with(True)
 
     @patch('kiwi.repository.dnf4.RpmDataBase')
     @patch('kiwi.command.Command.run')
@@ -272,6 +286,7 @@ class TestRepositoryDnf4:
         rpmdb.set_macro_from_string.assert_called_once_with(
             '_install_langs%en_US:de_DE'
         )
+        rpmdb.set_signature_verify_level.assert_called_once_with(False)
         rpmdb.write_config.assert_called_once_with()
         rpmdb.link_database_to_host_path.assert_called_once_with()
         mock_Path_create.assert_called_once_with('../data/var/lib')

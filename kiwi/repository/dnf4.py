@@ -129,6 +129,7 @@ class RepositoryDnf4(RepositoryBase):
         )
         if self.locale:
             rpmdb.set_macro_from_string(self.locale)
+        rpmdb.set_signature_verify_level(self.gpg_check == '1')
         rpmdb.write_config()
 
         rpmdb = RpmDataBase(self.root_dir)
